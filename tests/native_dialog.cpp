@@ -4,6 +4,8 @@
 #include <wincodec.h>
 #include <wrl/client.h>
 #include <cstdio>
+#include <span>
+#include <fstream>
 
 namespace {
 enum class Case { confirm, remember, cancel, close, escape, contrast };
@@ -13,6 +15,9 @@ int failures{};
 UINT requestedDpi{};
 DLGPROC original{};
 void inspect(HWND hwnd);
+bool checkingSettings{},liveCheck{},signedCheck{};
+int settingsOpened{};
+void inspectSettings(HWND hwnd);
 
 #define CHECK_DIALOG(test) do { if (!(test)) { ++failures; printf("Failed at %d: %s\n",__LINE__,#test); } } while(false)
 
@@ -25,7 +30,7 @@ INT_PTR CALLBACK probe(HWND window,UINT message,WPARAM wp,LPARAM lp) {
     }
     if (message==WM_TIMER && wp==probeTimer) {
         KillTimer(window,probeTimer);
-        inspect(window);
+        if (checkingSettings) inspectSettings(window); else inspect(window);
         return TRUE;
     }
     if (message==WM_TIMER && wp==probeTimer+1) {
@@ -44,6 +49,7 @@ INT_PTR testDialog(HINSTANCE instance,LPCWSTR resource,HWND owner,DLGPROC callba
 
 #define DialogBoxParamW testDialog
 #include "../src/delete_dialog.cpp"
+#include "../src/settings.cpp"
 #undef DialogBoxParamW
 
 namespace {
@@ -66,7 +72,7 @@ bool encode(HBITMAP source,const wchar_t* file) {
     return SUCCEEDED(frame->WriteSource(bitmap.Get(),nullptr)) && SUCCEEDED(frame->Commit()) && SUCCEEDED(encoder->Commit());
 }
 
-void capture(HWND window,const wchar_t* file) {
+void capture(HWND window,const wchar_t* file,std::span<const int> ids=iv::controls) {
     RECT r{};
     GetClientRect(window,&r);
     auto screen=GetDC(window);
@@ -74,8 +80,9 @@ void capture(HWND window,const wchar_t* file) {
     auto bitmap=CreateCompatibleBitmap(screen,r.right,r.bottom);
     auto old=SelectObject(dc,bitmap);
     SendMessageW(window,WM_PRINTCLIENT,WPARAM(dc),PRF_CLIENT);
-    for (auto id:iv::controls) {
+    for (auto id:ids) {
         auto item=GetDlgItem(window,id);
+        if (!(GetWindowLongW(item,GWL_STYLE)&WS_VISIBLE)) continue;
         RECT child{};
         GetWindowRect(item,&child);
         MapWindowPoints(nullptr,window,reinterpret_cast<POINT*>(&child),2);
@@ -91,6 +98,104 @@ void capture(HWND window,const wchar_t* file) {
     DeleteObject(bitmap);
     DeleteDC(dc);
     ReleaseDC(window,screen);
+}
+
+void inspectSettings(HWND window) {
+    ++settingsOpened;
+    auto dialog=reinterpret_cast<iv::SettingsDialog*>(GetWindowLongPtrW(window,DWLP_USER));
+    CHECK_DIALOG(dialog && dialog->version && !dialog->started && !dialog->busy);
+    if (!dialog || !dialog->version) { EndDialog(window,IDCANCEL); return; }
+    auto text=[&](int id) {
+        wchar_t s[512]{};
+        GetDlgItemTextW(window,id,s,512);
+        return std::wstring(s);
+    };
+    constexpr int ids[]={IDC_HEADING,IDC_APP_TITLE,IDC_APP_VERSION,IDC_UPDATE_TITLE,IDC_UPDATE_STATUS,
+                         IDOK,IDC_UPDATE_FILE,IDCANCEL};
+    auto primary=GetDlgItem(window,IDOK),secondary=GetDlgItem(window,IDC_UPDATE_FILE);
+    CHECK_DIALOG(GetFocus()==primary);
+    CHECK_DIALOG(text(IDOK)==L"Update app" && text(IDC_UPDATE_FILE)==L"From file…");
+    CHECK_DIALOG(text(IDC_APP_VERSION).find(dialog->version->text())!=std::wstring::npos);
+    CHECK_DIALOG(GetNextDlgTabItem(window,primary,FALSE)==secondary);
+    if (settingsOpened>1) {
+        SendMessageW(GetDlgItem(window,IDCANCEL),BM_CLICK,0,0);
+        return;
+    }
+    for (int scale:{96,120,144,192}) {
+        dialog->layout(scale);
+        SetWindowPos(window,nullptr,-32000,-32000,0,0,SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOZORDER);
+        auto file=L".build\\settings-"+std::to_wstring(scale)+L".png";
+        capture(window,file.c_str(),ids);
+    }
+    dialog->layout(96);
+    SetWindowPos(window,nullptr,-32000,-32000,0,0,SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOZORDER);
+    using update::State;
+    dialog->done({State::current});
+    CHECK_DIALOG(!dialog->error && text(IDC_UPDATE_TITLE)==L"You’re up to date");
+    capture(window,L".build\\settings-current.png",ids);
+    for (auto error:{State::connection,State::fileError,State::writeError,State::invalid}) {
+        dialog->done({error});
+        CHECK_DIALOG(dialog->error && text(IDOK)==L"Update app");
+        if (error==State::connection) capture(window,L".build\\settings-offline.png",ids);
+    }
+    update::Offer offer{{update::Version{{1,10,0,0}},10635246}};
+    dialog->done({State::available,offer});
+    CHECK_DIALOG(text(IDOK)==L"Install and restart" && text(IDC_UPDATE_FILE)==L"Not now");
+    CHECK_DIALOG(text(IDC_UPDATE_TITLE)==L"Version 1.10.0 is available" && GetFocus()==secondary);
+    capture(window,L".build\\settings-available.png",ids);
+    SendMessageW(secondary,WM_KEYDOWN,VK_RETURN,1L<<30);
+    CHECK_DIALOG(dialog->offer && !dialog->started);
+    SendMessageW(secondary,WM_KEYDOWN,VK_RETURN,1);
+    CHECK_DIALOG(!dialog->offer && !dialog->started && GetFocus()==primary);
+    dialog->submit(L".build\\missing-update.ivupdate");
+    CHECK_DIALOG(dialog->busy && text(IDOK)==L"Cancel" && !IsWindowVisible(secondary));
+    SendMessageW(primary,BM_CLICK,0,0);
+    CHECK_DIALOG(!dialog->busy && text(IDOK)==L"Update app");
+    auto finish=[&](unsigned timeout) {
+        auto end=GetTickCount64()+timeout;
+        while (dialog->busy && GetTickCount64()<end) {
+            MSG message{};
+            if (PeekMessageW(&message,window,iv::updateDone,iv::updateDone,PM_REMOVE)) DispatchMessageW(&message);
+            else MsgWaitForMultipleObjects(0,nullptr,FALSE,25,QS_POSTMESSAGE);
+        }
+        CHECK_DIALOG(!dialog->busy);
+    };
+    dialog->submit(L".build\\missing-update.ivupdate");
+    finish(5000);
+    CHECK_DIALOG(dialog->error && text(IDC_UPDATE_TITLE)==L"Couldn’t read the update");
+    if (signedCheck) {
+        auto current=*dialog->version;
+        std::ifstream manifest("ImageViewer.update",std::ios::binary);
+        auto release=update::verifyManifest(std::string((std::istreambuf_iterator<char>(manifest)),{}));
+        if (!release || release->version!=current) { ++failures; EndDialog(window,IDCANCEL); return; }
+        auto path=L"ImageViewer-"+release->version.text()+L".ivupdate";
+        dialog->submit(path);
+        finish(5000);
+        CHECK_DIALOG(!dialog->error && !dialog->offer && text(IDC_UPDATE_TITLE)==L"You’re up to date");
+        dialog->version=update::Version{{1,1,0,0}};
+        dialog->submit(path);
+        finish(5000);
+        CHECK_DIALOG(dialog->offer && dialog->offer->release.version==current && GetFocus()==secondary);
+        if (dialog->offer) SendMessageW(secondary,BM_CLICK,0,0);
+        dialog->version=current;
+        CHECK_DIALOG(!dialog->offer && !dialog->busy);
+        puts("Native Settings checked the signed file and dismissed the newer version.");
+    }
+    if (liveCheck) {
+        SendMessageW(primary,BM_CLICK,0,0);
+        CHECK_DIALOG(dialog->busy && text(IDOK)==L"Cancel");
+        finish(145000);
+        CHECK_DIALOG(!dialog->error && (dialog->offer || text(IDC_UPDATE_TITLE)==L"You’re up to date"));
+        capture(window,L".build\\settings-live.png",ids);
+        if (dialog->offer) SendMessageW(secondary,BM_CLICK,0,0);
+        puts("Native Settings finished the requested live check.");
+    }
+    dialog->idle();
+    auto black=RGB(0,0,0),white=RGB(255,255,255),accent=RGB(255,255,0);
+    dialog->theme={black,black,white,accent,accent,white,white,white,accent,black,accent,black,white,true};
+    capture(window,L".build\\settings-contrast.png",ids);
+    SetTimer(window,probeTimer+1,1000,nullptr);
+    PostMessageW(primary,WM_KEYDOWN,VK_ESCAPE,1);
 }
 
 void inspect(HWND window) {
@@ -154,7 +259,12 @@ void syntheticPicture(App& app) {
 }
 } // namespace
 
-int wmain() {
+int wmain(int argc,wchar_t** argv) {
+    for (int i=1;i<argc;++i) {
+        if (!wcscmp(argv[i],L"--live")) liveCheck=true;
+        else if (!wcscmp(argv[i],L"--signed")) signedCheck=true;
+        else return 2;
+    }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     INITCOMMONCONTROLSEX common{sizeof(common),ICC_STANDARD_CLASSES|ICC_WIN95_CLASSES};
@@ -175,6 +285,19 @@ int wmain() {
         CHECK_DIALOG(bool(remember)==(mode==Case::remember || mode==Case::contrast));
         printf("Case %d, %u dpi, accepted %d, opt-out %d, failures %d\n",int(mode),requestedDpi,confirmed,remember,failures);
     }
+    checkingSettings=true;
+    App app;
+    app.command(settingsHome);
+    BYTE saved[256]{},keys[256]{};
+    CHECK_DIALOG(GetKeyboardState(saved));
+    keys[VK_CONTROL]=0x80;
+    CHECK_DIALOG(SetKeyboardState(keys));
+    app.handle(WM_KEYDOWN,VK_OEM_COMMA,1L<<30);
+    CHECK_DIALOG(settingsOpened==1);
+    CHECK_DIALOG(app.key(VK_OEM_COMMA));
+    CHECK_DIALOG(SetKeyboardState(saved));
+    CHECK_DIALOG(settingsOpened==2);
+    printf("Settings layout, keyboard, update states and cancellation, failures %d\n",failures);
     CoUninitialize();
     return failures?1:0;
 }

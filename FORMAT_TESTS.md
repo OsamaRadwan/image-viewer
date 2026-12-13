@@ -1,4 +1,4 @@
-# Image Viewer 1.1.0 format tests
+# Image Viewer 1.2.0 format tests
 
 Windows 11 x64 · 14 December 2026
 
@@ -174,11 +174,13 @@ Generated still samples check dimensions, known colors or grayscale, fitting and
 
 The tested CAM and X3F files use embedded JPEG previews. The GPR and ARRI RAW samples did not decode and are excluded from the supported list. SVG renders a static image. The viewer shows the first TIFF page and the first MPO picture. Lottie and TGS playback requires self-contained vector artwork. See [format details](README.md#pictures-and-animation) and [test instructions](tests/README.md).
 
-## Files tested
+## Files tested in 1.2.0
 
 | Artifact | SHA-256 |
 | --- | --- |
-| ImageViewer-1.1.0-Setup-x64.exe | `C2467EE7E5588CCCD0938F318CE8517459C38AC56AB907B4887A37CA115C0AA3` |
-| ImageViewer-1.1.0-win-x64.zip | `9C64B158ECF9A7BFC4F06F6D9B9E2C1D8BACE08F4A35D1F4370F4745D13789AB` |
-| dist/ImageViewer.exe | `C18D9AA2634CDBDA38CF6D80C20B6B00A7BDB634076806FF1400497DA17DCF4E` |
+| ImageViewer-1.2.0-Setup-x64.exe | `4F01BC24341EF5E97455EB24A77397B8A0FDE7536B8882CFC5C1EFE695908FEE` |
+| ImageViewer-1.2.0-win-x64.zip | `698D7624DA6B6426BF9DD49A518D5F862572EEBEE8501780E6361A4F990100D9` |
+| ImageViewer.update | `B9591CA7AE94ADFEDF8C4A9DF794E1B200949B5C8919B9047C5373FCD50B556F` |
+| ImageViewer-1.2.0.ivupdate | `D77AEBD3A72D66734A7919D716B8BDE12B0B2A94EA7B401EC222C7204C15099B` |
+| dist/ImageViewer.exe | `8D89A4AC010A99B1DDDABBC9479328F83A8F79D0F80E2A13FC95DD9548BCF24D` |
 | dist/codecs/ViewerFormats.dll | `99DB5FA3A61F7D83542EB20F6B006F325036E3000700C75D3ED2AB5234EEDDC3` |

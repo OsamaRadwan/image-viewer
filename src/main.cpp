@@ -370,6 +370,7 @@ void App::command(Action id) {
         case reveal: if (!empty() && localPath(path)) showInFolder(hwnd,path); break;
         case background: solid=!solid; labels(); changeView(); break;
         case restorePrompt: setSkipDeletePrompt(false); break;
+        case settingsHome: case settings: showSettings(); break;
         case shortcuts:
             message(hwnd,L"Keyboard shortcuts",
                 L"Ctrl+O                 Open image\n"
@@ -382,6 +383,7 @@ void App::command(Action id) {
                 L"Shift+arrows       Pan\n"
                 L"Ctrl+R                 Rotate view clockwise\n"
                 L"Ctrl+I                  File details\n"
+                L"Ctrl+,                  Settings and app updates\n"
                 L"Delete                 Move to Recycle Bin\n"
                 L"Space                  Play or pause animation\n"
                 L"F11                      Toggle full screen\n"
@@ -414,6 +416,7 @@ bool App::key(WPARAM k) {
             case 'C': if (!shift) { command(copyImage); return true; } break;
             case 'I': command(details); return true;
             case 'R': command(rotate); return true;
+            case VK_OEM_COMMA: if (!shift) { command(settings); return true; } break;
             case VK_OEM_PLUS: case VK_ADD: command(plus); return true;
             case VK_OEM_MINUS: case VK_SUBTRACT: command(minus); return true;
             case '0': case VK_NUMPAD0: command(fit); return true;
@@ -509,7 +512,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             }
             break;
         case WM_KEYDOWN:
-            if ((wp==VK_DELETE || wp=='C') && (lp&(1L<<30))) return 0;
+            if ((wp==VK_DELETE || wp=='C' || wp==VK_OEM_COMMA) && (lp&(1L<<30))) return 0;
             if (key(wp)) return 0;
             break;
         case WM_ACTIVATE:
@@ -620,7 +623,7 @@ int run(HINSTANCE instance,int show) {
     UpdateWindow(hwnd);
     MSG msg{};
     while (GetMessageW(&msg,nullptr,0,0)>0) {
-        if (msg.message==WM_KEYDOWN && (msg.wParam==VK_DELETE || msg.wParam=='C') && (msg.lParam&(1L<<30))) continue;
+        if (msg.message==WM_KEYDOWN && (msg.wParam==VK_DELETE || msg.wParam=='C' || msg.wParam==VK_OEM_COMMA) && (msg.lParam&(1L<<30))) continue;
         if (msg.message==WM_KEYDOWN && IsChild(hwnd,msg.hwnd) && app.key(msg.wParam)) continue;
         TranslateMessage(&msg);
         DispatchMessageW(&msg);

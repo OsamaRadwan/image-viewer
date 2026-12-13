@@ -16,7 +16,9 @@ CODECS := $(wildcard $(W)/dec/*.c $(W)/demux/*.c $(C)/src/cms*.c) \
 OBJECTS := $(CODECS:.c=.o)
 IMAGE := $(B)/decode.o $(B)/containers.o $(B)/view.o $(B)/workers.o $(B)/miniz.o
 $(B)/containers.o: CPPFLAGS += -I$(B)/tinyexr-src/deps/miniz
-APP := $(B)/main.o $(B)/ui.o $(B)/clipboard.o $(B)/delete_dialog.o $(B)/delete_action.o $(B)/recycle.o $(B)/prefetch.o $(IMAGE) $(B)/resource.o
+UPDATER := $(B)/update.o $(B)/update_http.o
+LIBS += -lbcrypt -lversion -lwinhttp
+APP := $(B)/main.o $(B)/ui.o $(B)/settings.o $(UPDATER) $(B)/clipboard.o $(B)/delete_dialog.o $(B)/delete_action.o $(B)/recycle.o $(B)/prefetch.o $(IMAGE) $(B)/resource.o
 TVG := $(B)/thorvg-src
 TVGDIRS := $(addprefix $(TVG)/src/,common renderer renderer/cpu_engine loaders/lottie loaders/raw)
 TVGFILES := $(foreach dir,$(TVGDIRS),$(wildcard $(dir)/*.cpp))
@@ -88,10 +90,18 @@ $(B)/test-recycle.exe: $(B)/test-recycle.o $(B)/recycle.o $(IMAGE) $(B)/codecs.a
 test-recycle: $(B)/test-recycle.exe
 	.build/test-recycle.exe
 
-$(B)/native-dialog.o: tests/native_dialog.cpp src/delete_dialog.cpp
+$(B)/native-dialog.o: tests/native_dialog.cpp src/delete_dialog.cpp src/settings.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
-$(B)/native-dialog.exe: $(B)/native-dialog.o $(B)/driver.o $(filter-out $(B)/main.o $(B)/delete_dialog.o,$(APP)) $(B)/codecs.a
+$(B)/native-dialog.exe: $(B)/native-dialog.o $(B)/driver.o $(filter-out $(B)/main.o $(B)/delete_dialog.o $(B)/settings.o,$(APP)) $(B)/codecs.a
 	$(CXX) -municode $(LDFLAGS) $^ $(LIBS) -o $@
 .PHONY: test-native-dialog
 test-native-dialog: $(B)/native-dialog.exe
 	.build/native-dialog.exe
+
+$(B)/updates.o: tests/updates.cpp src/update.cpp
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+$(B)/updates.exe: $(B)/updates.o $(B)/update_http.o $(B)/resource.o
+	$(CXX) -municode $(LDFLAGS) $^ $(LIBS) -o $@
+.PHONY: test-updates
+test-updates: $(B)/updates.exe
+	.build/updates.exe

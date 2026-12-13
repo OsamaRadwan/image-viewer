@@ -1,18 +1,30 @@
-# Image Viewer 1.1.0
+# Image Viewer 1.2.1
+
+**[Download ImageViewer-Setup.exe](https://github.com/OsamaRadwan/image-viewer/releases/latest/download/ImageViewer-Setup.exe)** · [Download page](https://osamaradwan.github.io/image-viewer/) · [Release notes and portable ZIP](https://github.com/OsamaRadwan/image-viewer/releases/latest)
 
 Image Viewer runs on Windows 11 x64. Choose the setup file or the portable version. Both work offline without a .NET runtime or a background service.
 
 ## Install
 
-Run **ImageViewer-1.1.0-Setup-x64.exe**. It installs for your Windows account in **%LOCALAPPDATA%\Programs\Image Viewer** by default. You can select a different folder. The default location needs no administrator privileges.
+Run **ImageViewer-Setup.exe**. It installs for your Windows account in **%LOCALAPPDATA%\Programs\Image Viewer** by default. You can select a different folder. The default location needs no administrator privileges.
 
 Setup offers a Start menu shortcut, an optional desktop shortcut and **Open with** integration. The Start menu and **Open with** options are selected by default. Your existing photo defaults stay unchanged. To choose Image Viewer as your default later, use **Settings → Apps → Default apps**.
 
-Run setup again to repair the installation. To remove it, go to **Settings → Apps → Installed apps → Image Viewer → Uninstall**. The uninstaller leaves pictures and your delete confirmation preference alone. This local build is unsigned.
+Run setup again to repair the installation. To remove it, go to **Settings → Apps → Installed apps → Image Viewer → Uninstall**. The uninstaller leaves pictures and your delete confirmation preference alone. Windows may show an unknown publisher because setup has no Authenticode certificate. The viewer checks a separate signature for in-app updates.
 
 ## Portable version
 
-Extract **ImageViewer-1.1.0-win-x64.zip**, then run **ImageViewer.exe**. Keep the **codecs** folder and **ThirdPartyNotices.txt** beside the executable. The extra image readers load when you open a format that needs them. You can also run **dist\ImageViewer.exe** after a build.
+Extract **ImageViewer-1.2.1-win-x64.zip**, then run **ImageViewer.exe**. Keep the **codecs** folder and **ThirdPartyNotices.txt** beside the executable. The extra image readers load when you open a format that needs them. You can also run **dist\ImageViewer.exe** after a build.
+
+## Update Image Viewer
+
+Version 1.2.1 checks for updates over HTTPS without Git or a GitHub account. If you have 1.1.0 or earlier, run the new setup once, or extract the new portable ZIP.
+
+1. Open **Settings** from the empty window or **More → Settings** while viewing a picture. **Ctrl+,** works in either view. Your installed version appears under Image Viewer.
+2. Select **Update app** to check for a newer version. The viewer contacts GitHub only when you ask. It sends no picture data or local file paths.
+3. When a newer version appears, close any other viewer windows and choose **Install and restart**. **Not now** dismisses the offer. You can cancel a check or download. The viewer stays open if it cannot verify or start the installer.
+
+For an offline update, choose **From file…** and select a signed **.ivupdate** file supplied with a newer release. You can use this option without Git or a GitHub sign-in. Only a newer signed package can install. Setup updates the current folder and restarts Image Viewer. Portable copies stay portable and need a writable folder.
 
 ## Viewing
 
@@ -33,6 +45,7 @@ Extract **ImageViewer-1.1.0-win-x64.zip**, then run **ImageViewer.exe**. Keep th
 | Animation | Play and Pause, or Space with focus on the picture |
 | Copy the picture | Copy button or Ctrl+C |
 | Delete the current picture | Delete button or Delete key. Enter confirms and Esc cancels |
+| Settings and app updates | Settings on the empty window, More → Settings or Ctrl+, |
 | Help | More → Shortcuts or F1 |
 | Move between controls | Tab and Shift+Tab, then Enter. The menu also accepts Up and Down |
 | Close the menu, leave full screen or close the viewer | Esc |
@@ -81,7 +94,10 @@ The viewer recognizes [100 tested filename extensions](FORMAT_TESTS.md). The Ope
 - Fit uses reduced pixel data. Zoom requests detail asynchronously. For large photos the viewer requests a region around the visible area. If you move the source externally, the already decoded view remains available, but higher detail may require reopening it.
 - A single reduced JPEG neighbor can be held in memory after a short pause. There is no on-disk thumbnail cache, catalog or viewer history. The Windows file picker is opened with the do-not-add-to-recent flag.
 - The file size ceiling is 128 MiB. JPEG is limited to 200 megapixels, other stills to 64 megapixels and each dimension to 100,000 pixels. Animations allow up to 96 MiB and 12 megapixels per canvas, including 3840 × 2160. Individual readers can apply lower memory and format limits. SVG and Lottie documents are capped at 16 MiB.
-- This is an unsigned local build. See [Validation](VALIDATION.md) for the test hardware, measured results and remaining acceptance checks.
+- See [Validation](VALIDATION.md) for test coverage, measured results and remaining acceptance checks.
+
+<details>
+<summary>Developer instructions for building and publishing</summary>
 
 ## Build
 
@@ -106,7 +122,7 @@ The first build downloads hash-pinned versions of [w64devkit](https://github.com
 
 **-Test** also needs Python 3.12 with pip. It installs the pinned Pillow test dependency locally in **.build**, generates synthetic fixtures, runs codec and application tests, and checks the SHA-256 hashes of the originals. **-Benchmark** includes those checks plus launch, idle and directory tests. It uses local NTFS hard links to simulate a large directory. The benchmark runs for several minutes. It does not reboot the machine, change settings or automate a user's open window.
 
-To check the native popup after a test build, run **make.exe test-native-dialog** with the toolchain on your PATH as shown below. The check uses the real dialog off screen with a synthetic image. It verifies focus, Enter, Esc, the action buttons and checkbox behavior, then saves sample renders under **.build** at three display scales.
+The native dialog tests run as part of **-Test**. To repeat them separately, run **make.exe test-native-dialog** with the toolchain on your PATH as shown below. They verify focus, keyboard navigation, confirmation and update states, and save off-screen renders under **.build**.
 
 The optional shell test is deliberately separate. After a test build, run the following in a PowerShell session from the project directory to move one newly generated, disposable PNG copy into the Recycle Bin. No personal photos are used.
 
@@ -115,10 +131,23 @@ $env:Path = "$PWD\.build\w64devkit\bin;$env:Path"
 make.exe test-recycle
 ~~~
 
+## Publishing an update
+
+Change the numeric and text versions in **assets/viewer.rc** together. On the signing machine, run **.\build.ps1 -SignUpdate -CameraTest** from PowerShell 7. This includes setup, the portable ZIP, a signed **ImageViewer.update** manifest and a self-contained **.ivupdate** file. A regular **-Setup** build does not sign or publish an update.
+
+For the online channel, commit **ImageViewer.update** and its exact **ImageViewer-VERSION-Setup-x64.exe** together on **main**. The setup file is normally ignored, so add the chosen installer explicitly with **git add -f**. Keep the manifest's LF bytes intact. If you rebuild the installer, sign the new output again before release. Attach the very same executable as **ImageViewer-Setup.exe** to the GitHub release, together with the portable ZIP and the **.ivupdate** file. Update the version, hashes and sizes under **docs** for the download page.
+
+The viewer verifies the ECDSA P-256 signature with the public key in **assets/update_key.h**, checks the installer length and SHA-256 digest, and checks the embedded product version. It fetches the versioned setup over HTTPS and checks that its bytes match the signed manifest before launch. One verified installer can remain in **%TEMP%\ImageViewer.Native.Updates** until the next update or Windows temporary-file cleanup.
+
+The non-exportable signing key **ImageViewer.Native.Update.P256.v1** belongs to the Windows account that initialized it in Microsoft Software Key Storage Provider. Only the public key is in the source tree. If the private key is lost, existing copies need a manual installation to trust a replacement key.
+
+</details>
+
 ## Source
 
 - **src/main.cpp** handles window events, file opening, selection, zoom and playback.
 - **src/ui.cpp** draws the interface and lays out accessible native controls.
+- **src/settings.cpp** provides Settings and handles update choices. **src/update.cpp** verifies signed updates and starts setup. **src/update_http.cpp** uses Windows HTTPS support to read the public update channel.
 - **src/clipboard.cpp** prepares full-size bitmaps, transparent PNGs and file references for Windows clipboard consumers.
 - **src/decode.cpp** decodes stills and animations and applies embedded profiles.
 - **src/containers.cpp** handles frame tables, icons and merged previews. **src/codecs** builds the on-demand image readers.

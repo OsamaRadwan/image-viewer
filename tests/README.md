@@ -4,9 +4,10 @@ Run these commands from the project root in PowerShell 7 on Windows 11 x64. Test
 
 | Command | What runs |
 | --- | --- |
-| **.\build.ps1 -Test** | Codec, pixel, folder, native window, animation, Delete dialog behavior and clipboard tests for the generated samples |
+| **.\build.ps1 -Test** | Codec, pixel, folder, native window, animation, update logic, Settings, Delete dialog behavior and clipboard tests for the generated samples |
 | **.\build.ps1 -CameraTest** | All of the above plus hash-verified camera files and rendering in the viewer |
 | **.\build.ps1 -Setup -CameraTest** | Full tests, portable ZIP validation, installer, repair, launch, associations and removal |
+| **.\build.ps1 -SignUpdate -CameraTest** | All package tests plus update signing, tamper rejection and the real setup handoff in a disposable folder |
 | **.\build.ps1 -Benchmark** | Regular tests, 30 timed launches, a 60-second idle measurement and a directory stress test |
 
 ## Coverage
@@ -18,6 +19,15 @@ Run these commands from the project root in PowerShell 7 on Windows 11 x64. Test
 - **integration.cpp** browses every generated extension, renders each camera sample on the optional run and tests Play, Pause, Resume and reduced motion. **clipboard.cpp** compares each copied animation frame to the one on screen.
 - **camera-samples.json** identifies 27 CC0 originals from [raw.pixls.us](https://raw.pixls.us/). **cameras.py** caches about 350 MiB under **.build/camera-originals** and verifies SHA-256 before and after testing. The extension, original dimensions and preview status must match the manifest. The generated DNG test runs without this download.
 - **portable.ps1** extracts the ZIP and reruns the decoder tests with only system directories on PATH. **installer.ps1** compares every installed runtime file against the build, reruns the decoder checks with the installed readers and tests file associations in an isolated registry location. If an existing installation is detected, the test preserves it and exercises only the isolated package.
+
+## Update checks
+
+- **.\build.ps1 -Test** includes version ordering, malformed input, the public update channel, cancellation, Settings entry points and native dialog rendering. The Settings test covers 96, 120, 144 and 192 DPI, contrast colors, focus, keyboard input, failure states and dismissal. Opening Settings starts no network request.
+- **.\build.ps1 -Setup -Test** adds installed and portable upgrades. Tests use disposable folders. The isolated setup waits for the old test process to exit, restarts a hidden viewer, verifies shell preferences and removes the test installation.
+- With a signed build, **.\.build\updates.exe --signed** verifies the manifest and offline bundle. It tries changing each metadata byte and modifying, truncating and extending the payload. **.\.build\updates.exe --snapshot** serves the signed setup from a local test source to exercise a newer and an equal version. These commands do not publish a release.
+- **.\build.ps1 -SignUpdate -Test** also exercises the handoff to the actual installer in a temporary portable copy. The probe uses the production validation and launch path with setup UI and final relaunch suppressed. It verifies every installed file after setup replaces the running test executable.
+- **.\.build\updates.exe --live** checks the public update manifest over anonymous HTTPS. **--live-download** downloads and verifies the published version using a simulated older client, without executing the installer. Both are opt-in checks.
+- **.\.build\native-dialog.exe --signed --live** exercises the actual Settings worker, signed file check, offer dismissal and online button. Omit **--live** to run without a network request.
 
 ## Repeating individual checks
 

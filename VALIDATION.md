@@ -1,6 +1,27 @@
-# Image Viewer 1.1.0 validation
+# Image Viewer 1.2.1 validation
 
 **Windows 11 x64, 14 December 2026.** See the [individual extension and playback results](FORMAT_TESTS.md) for coverage, limitations and SHA-256 hashes. See [reproduction instructions](tests/README.md) for the commands and sample sources.
+
+## Version 1.2.1 public Windows setup
+
+- **ImageViewer-Setup.exe** is the standalone Windows 11 x64 installer. The versioned installer used by the updater contains identical bytes. SHA-256 is **18fbf5caf3ee16599152aaab4282f7bd6cb0c0da211f688693a7c6975283602b**.
+- The public updater uses WinHTTP over HTTPS. It requires no sign-in or installed Git client. Its anonymous download of the historical 1.1.0 setup matched all 10,389,335 bytes. Tests also checked cancellation, rejection of oversized responses, the signed offline package and version ordering.
+- The [format report](FORMAT_TESTS.md) records the earlier 1.2.0 decoder and playback tests. This patch changes the updater and distribution, with no changes to the image readers.
+
+## Version 1.2.0 updates
+
+- The empty window and More menu expose Settings. Ctrl+, opens the native dialog. Tests covered focus, Enter, Esc, cancellation, error recovery, the installed version, four display scales and high-contrast colors.
+- The native **Update app** button read the private GitHub repository and correctly reported no newer version. A separate transfer matched all 10,389,335 bytes of the historical 1.1.0 setup. The old installer was never accepted as a signed update.
+- A temporary local Git repository simulated a newer 1.2.0 release. Tests compared numeric versions and verified that three-part and four-part versions retain their exact installer filenames. They staged the signed installer, blocked same-version installs and downgrades, changed each manifest byte in turn, and tried a changed, truncated and extended installer. Invalid updates never launched.
+- The native dialog opened the signed offline package and dismissed the offer for a simulated older copy. A separate disposable viewer exercised the real setup launch from the signed Git offer. The test suppressed setup UI and the final relaunch for that step.
+- The portable 1.1.0 upgrade retained a separate test file and left installed-app registration unchanged. The isolated installed upgrade waited for its old viewer to close and restarted one hidden viewer. The shortcut choices and all 100 optional file associations survived the update. All 27 delivered files matched the build.
+- The full decoder run passed 100 extensions, 15 playback cases and malformed-input checks. All 27 camera originals rendered. Navigation, copy, delete and animation integration tests passed. The 288 fixture hashes and the camera hashes were unchanged.
+- The build, extracted ZIP and both installed test configurations matched the [format report](FORMAT_TESTS.md) for all 100 detected formats and dimensions. The test registrations were removed after the run. Independent verification using Node's crypto library confirmed the signature, the installer digest and the offline package contents.
+- Canceling an online check after 180 ms returned 23 ms later and removed its temporary clone. During a separate 60-second idle test with a picture open, the viewer recorded 0 ms CPU and zero read operations.
+
+Navigation timing varied across two 30-trial runs. With the installer suite active, immediate navigation measured 151.02 ms at p95 and mixed navigation with 350 ms dwell measured 78.88 ms. After the package suite finished, these measured 95.67 ms and 123.01 ms respectively. Neither run consistently met the original 100 ms target for both patterns.
+
+Only the live read checks contacted the private repository. Testing did not publish an update. The first upgrade from a version before 1.2.0 requires the standalone setup or the portable ZIP.
 
 ## Version 1.1.0 images and playback
 
@@ -107,7 +128,7 @@ Private commit comes from the process memory counters. The zoom peak is sampled 
 ## Release checks still needed
 
 1. Repeat on the specified four-core, 8 GB laptop. Time five genuine reboot launches and record the slowest. Capture complete visible frames for 30 warm launches, navigation, zoom and pan trials. Address any remaining timing misses.
-2. Collect continuous process-private and GPU memory traces, including the large JPEG test. Verify network and disk activity with an independent trace. The app has no network client or background service.
+2. Collect continuous process-private and GPU memory traces, including the large JPEG test. Verify network and disk activity with an independent trace. The viewer invokes Git for an explicit online update request and has no background update service.
 3. Check the bundled readers on a second clean Windows system. Test full keyboard operation, pointer gestures, real display scaling, contrast themes and a screen reader. Include Arabic and English filenames and physical 1:1 pixel mapping.
 4. Conduct the separate ten-person, first-use study, including at least three people who rarely use shortcuts. Record completion of each task independently. The original brief requires nine successes per task within its time limit.
 

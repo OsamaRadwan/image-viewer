@@ -1,4 +1,5 @@
-param([switch]$Test, [switch]$Rebuild, [switch]$UsePath, [switch]$Benchmark, [switch]$Setup, [switch]$CameraTest)
+param([switch]$Test, [switch]$Rebuild, [switch]$UsePath, [switch]$Benchmark, [switch]$Setup, [switch]$CameraTest, [switch]$SignUpdate)
+if ($SignUpdate) { $Setup = $true }
 if ($CameraTest) { $Test = $true }
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
@@ -55,11 +56,15 @@ try {
         if ($LASTEXITCODE) { throw 'Could not encode the JPEG XR pictures.' }
         $files = Get-ChildItem .build/fixtures -Recurse -File
         $before = $files | Get-FileHash | Sort-Object Path
-        $options += '.build/tests.exe','.build/formats.exe','.build/integration.exe'
+        $options += '.build/tests.exe','.build/formats.exe','.build/integration.exe','.build/updates.exe','.build/native-dialog.exe'
     }
     make.exe @options
     if ($LASTEXITCODE) { throw 'Build failed.' }
     if ($Test -or $Benchmark) {
+        & .build/updates.exe
+        if ($LASTEXITCODE) { throw 'Update checks failed.' }
+        & .build/native-dialog.exe
+        if ($LASTEXITCODE) { throw 'Settings or delete dialog checks failed.' }
         & .build/tests.exe
         if ($LASTEXITCODE) { throw 'Codec or rendering checks failed.' }
         $matrixArgs=@()
@@ -105,9 +110,21 @@ try {
     if ($Setup) {
         & "$PSScriptRoot\installer\build-portable.ps1"
         & "$PSScriptRoot\installer\build-setup.ps1"
+        if ($SignUpdate) {
+            & "$PSScriptRoot\installer\sign-update.ps1"
+            make.exe -s .build/updates.exe
+            if ($LASTEXITCODE) { throw 'Could not compile update checks.' }
+            & .build/updates.exe --signed
+            if ($LASTEXITCODE) { throw 'Signed package checks failed.' }
+            if ($Test -or $Benchmark) {
+                & .build/native-dialog.exe --signed
+                if ($LASTEXITCODE) { throw 'Signed update dialog checks failed.' }
+            }
+        }
         if ($Test -or $Benchmark) {
             & "$PSScriptRoot\tests\portable.ps1" -CameraTest:$CameraTest
             & "$PSScriptRoot\tests\installer.ps1" -CameraTest:$CameraTest
+            & "$PSScriptRoot\tests\update-install.ps1" -Signed:$SignUpdate
         }
     }
 } finally {

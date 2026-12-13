@@ -224,8 +224,16 @@ struct Bench {
         EXPECT(manifest.eof() && loaded>0);
     }
     void functional() {
+        EXPECT(app.empty() && (GetWindowLongW(app.button(settingsHome),GWL_STYLE)&WS_VISIBLE));
+        EXPECT(!(GetWindowLongW(app.button(settings),GWL_STYLE)&WS_VISIBLE));
         formatCoverage();
         file(L"browse\\Photo1.png"); waitList();
+        EXPECT(!(GetWindowLongW(app.button(settingsHome),GWL_STYLE)&WS_VISIBLE));
+        app.setMenu(true);
+        EXPECT(GetWindowLongW(app.button(settings),GWL_STYLE)&WS_VISIBLE);
+        EXPECT(IsWindowEnabled(app.button(settings)));
+        EXPECT(!wcscmp(app.buttons[settings].key,L"Ctrl+,"));
+        app.setMenu(false);
         EXPECT(!IsWindowEnabled(app.button(previous)) && IsWindowEnabled(app.button(next)));
         app.step(1); waitImage();
         EXPECT(filename(app.path)==L"Photo2.png" && app.ready());
@@ -285,6 +293,7 @@ struct Bench {
         EXPECT(app.listing.index==1 && filename(app.path)==L"Photo3.jpg");
         app.setMenu(true);
         EXPECT((GetWindowLongW(app.button(restorePrompt),GWL_STYLE)&WS_VISIBLE)!=0);
+        EXPECT(GetWindowLongW(app.button(settings),GWL_STYLE)&WS_VISIBLE);
         app.command(restorePrompt);
         EXPECT(!app.menu && !App::skipsDeletePrompt());
         app.setMenu(true);

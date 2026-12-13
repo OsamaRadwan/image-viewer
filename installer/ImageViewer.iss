@@ -40,6 +40,8 @@ DisableProgramGroupPage=yes
 DisableWelcomePage=yes
 DisableReadyPage=yes
 UsePreviousTasks=yes
+Uninstallable=not IsPortableUpdate
+CreateUninstallRegKey=not IsPortableUpdate
 UninstallDisplayName=Image Viewer
 UninstallDisplayIcon={app}\ImageViewer.exe
 SetupIconFile=assets\viewer.ico
@@ -67,9 +69,9 @@ FinishedLabel=Image Viewer {#ViewerVersion} has been installed for your Windows 
 FinishedLabelNoIcons=Image Viewer {#ViewerVersion} has been installed for your Windows account.
 
 [Tasks]
-Name: "startmenu"; Description: "Add Image Viewer to the &Start menu"
-Name: "desktopicon"; Description: "Create a &desktop shortcut"; Flags: unchecked
-Name: "openwith"; Description: "Show Image Viewer in &Open with for supported pictures"
+Name: "startmenu"; Description: "Add Image Viewer to the &Start menu"; Check: not IsPortableUpdate
+Name: "desktopicon"; Description: "Create a &desktop shortcut"; Flags: unchecked; Check: not IsPortableUpdate
+Name: "openwith"; Description: "Show Image Viewer in &Open with for supported pictures"; Check: not IsPortableUpdate
 
 [Files]
 Source: "dist\ImageViewer.exe"; DestDir: "{app}"; Flags: replacesameversion
@@ -108,4 +110,57 @@ Root: HKCU; Subkey: "{#Software}\{#AppKey}\Capabilities\FileAssociations"; Value
 #for {Index = 0; Index < DimOf(Extensions); Index++} RegisterExtension
 
 [Run]
-Filename: "{app}\ImageViewer.exe"; WorkingDir: "{app}"; Description: "&Launch Image Viewer"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\ImageViewer.exe"; WorkingDir: "{app}"; Description: "&Launch Image Viewer"; Flags: nowait postinstall skipifsilent; Check: not IsUpdate
+#ifdef TestShell
+Filename: "{app}\ImageViewer.exe"; WorkingDir: "{app}"; Flags: nowait runhidden; Check: ShouldRestartViewer
+#else
+Filename: "{app}\ImageViewer.exe"; WorkingDir: "{app}"; Flags: nowait; Check: ShouldRestartViewer
+#endif
+
+[Code]
+function IsPortableUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:IVUPDATE|}') = 'portable';
+end;
+
+function IsUpdate: Boolean;
+begin
+  Result := IsPortableUpdate or (ExpandConstant('{param:IVUPDATE|}') = 'installed');
+end;
+
+function ShouldRestartViewer: Boolean;
+begin
+  Result := IsUpdate and (ExpandConstant('{param:IVNORELAUNCH|}') <> '1');
+end;
+
+function OpenProcess(Access: LongWord; Inherit: Boolean; ProcessId: LongWord): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: LongWord): LongWord;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Viewer: THandle;
+  Pid: Integer;
+begin
+  Result := '';
+  if not IsUpdate then Exit;
+  if not FileExists(ExpandConstant('{app}\ImageViewer.exe')) then
+  begin
+    Result := 'Image Viewer could not be found in the update folder.';
+    Exit;
+  end;
+  { Wait for the initiating instance to release its executable and codecs.
+    Never terminate another viewer or restart Windows. }
+  Pid := StrToIntDef(ExpandConstant('{param:IVPID|0}'), 0);
+  if Pid <= 0 then Exit;
+  Viewer := OpenProcess($00100000, False, Pid);
+  if Viewer <> 0 then
+  begin
+    if WaitForSingleObject(Viewer, 15000) <> 0 then
+      Result := 'Close Image Viewer and try the update again.';
+    CloseHandle(Viewer);
+  end;
+end;

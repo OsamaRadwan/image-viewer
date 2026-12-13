@@ -9,7 +9,7 @@ namespace iv {
 
 enum Action {
     none, openMain, retry, openBar, copyImage, trash, previous, next, play, minus, plus, fit, actual,
-    fullscreen, more, openMenu, rotate, details, background, reveal, restorePrompt, shortcuts,
+    fullscreen, settingsHome, more, openMenu, rotate, details, background, reveal, restorePrompt, settings, shortcuts,
     count
 };
 enum Timer : UINT_PTR { idleTimer=1, animationTimer, resizeTimer, loadingTimer, prefetchTimer, copyTimer };
@@ -92,6 +92,7 @@ struct App {
     void hideBar();
     void toggleFull();
     void choose();
+    void showSettings();
     void copyPicture();
     void gotCopy();
     void clearCopyFeedback();

@@ -2,8 +2,8 @@
 1 RT_MANIFEST "app.manifest"
 1 ICON "viewer.ico"
 1 VERSIONINFO
-FILEVERSION 1,1,0,0
-PRODUCTVERSION 1,1,0,0
+FILEVERSION 1,2,1,0
+PRODUCTVERSION 1,2,1,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -13,8 +13,8 @@ BEGIN
     BEGIN
       VALUE "ProductName", "Image Viewer"
       VALUE "FileDescription", "Image Viewer"
-      VALUE "FileVersion", "1.1.0"
-      VALUE "ProductVersion", "1.1.0"
+      VALUE "FileVersion", "1.2.1"
+      VALUE "ProductVersion", "1.2.1"
       VALUE "OriginalFilename", "ImageViewer.exe"
       VALUE "InternalName", "ImageViewer"
     END
@@ -41,4 +41,18 @@ BEGIN
     PUSHBUTTON "Cancel", IDCANCEL, 0, 0, 1, 1
     AUTOCHECKBOX "Don't show this again", IDC_REMEMBER, 0, 0, 1, 1, WS_TABSTOP
     PUSHBUTTON "Close", IDC_DISMISS, 0, 0, 1, 1
+END
+
+IDD_SETTINGS DIALOGEX 0, 0, 300, 180
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CLIPCHILDREN
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Settings", IDC_HEADING, 0, 0, 1, 1, SS_NOPREFIX
+    LTEXT "Image Viewer", IDC_APP_TITLE, 0, 0, 1, 1, SS_NOPREFIX
+    LTEXT "", IDC_APP_VERSION, 0, 0, 1, 1, SS_NOPREFIX
+    LTEXT "App updates", IDC_UPDATE_TITLE, 0, 0, 1, 1, SS_NOPREFIX
+    LTEXT "", IDC_UPDATE_STATUS, 0, 0, 1, 1, SS_NOPREFIX
+    CONTROL "Update app", IDOK, "Button", WS_TABSTOP | BS_OWNERDRAW, 0, 0, 1, 1
+    CONTROL "From file...", IDC_UPDATE_FILE, "Button", WS_TABSTOP | BS_OWNERDRAW, 0, 0, 1, 1
+    CONTROL "Close", IDCANCEL, "Button", WS_TABSTOP | BS_OWNERDRAW, 0, 0, 1, 1
 END

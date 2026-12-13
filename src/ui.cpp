@@ -122,6 +122,7 @@ void App::initialize() {
     add(fit,L"Fit",L"Fit to window (Ctrl+0)",L"\xe9a6",L"Fit");
     add(actual,L"Actual size, 100 percent",L"Actual size (Ctrl+1)",nullptr,L"100%");
     add(fullscreen,L"Full screen",L"Full screen (F11)",L"\xe740");
+    add(settingsHome,L"Settings",L"Settings and app updates (Ctrl+,)",L"\xe713",L"Settings");
     add(more,L"More",L"More actions",L"\xe712",L"More");
     add(openMenu,L"Open image",L"Open image (Ctrl+O)",L"\xe8e5",L"Open image",L"Ctrl+O");
     add(rotate,L"Rotate view",L"Rotate clockwise for this visit (Ctrl+R)",L"\xe7ad",L"Rotate view",L"Ctrl+R");
@@ -129,6 +130,7 @@ void App::initialize() {
     add(background,L"Solid background",L"Replace checkerboard with a solid background",L"\xe790",L"Solid background");
     add(reveal,L"Show in folder",L"Select the picture in File Explorer",L"\xe8b7",L"Show in folder");
     add(restorePrompt,L"Restore delete prompt",L"Ask for confirmation before moving pictures to the Recycle Bin",L"\xe7a7",L"Restore delete prompt");
+    add(settings,L"Settings",L"Settings and app updates (Ctrl+,)",L"\xe713",L"Settings",L"Ctrl+,");
     add(shortcuts,L"Shortcuts",L"Keyboard shortcuts (F1)",L"\xe765",L"Shortcuts",L"F1");
     auto text=[&] {
         return CreateWindowExW(0,L"STATIC",L"",WS_CHILD|SS_CENTER|SS_CENTERIMAGE|SS_NOPREFIX|SS_ENDELLIPSIS,
@@ -254,7 +256,10 @@ void App::layout() {
         buttons[id].compact=compact;
     };
     int middle=centerY+px(48);
-    if (empty() && !menu) place(openMain,(width-px(166))/2,middle,px(166),px(42));
+    if (empty() && !menu) {
+        place(openMain,(width-px(166))/2,middle,px(166),px(42));
+        if (!toolbar()) place(settingsHome,width-px(122),px(14),px(108),px(36));
+    }
     else if (failed() && !menu) {
         bool again=image.error==Error::missing;
         int start=(width-px(again?252:148))/2;
@@ -345,7 +350,7 @@ void App::drawButton(const DRAWITEMSTRUCT& draw) {
     auto& c=theme;
     auto r=draw.rcItem;
     HDC dc=draw.hDC;
-    COLORREF bg=popup?c.menu:(primary || id==retry)?c.canvas:c.bar;
+    COLORREF bg=popup?c.menu:(primary || id==retry || id==settingsHome)?c.canvas:c.bar;
     fill(dc,r,bg);
     bool focus=GetFocus()==draw.hwndItem && keyboard;
     if (focus) {

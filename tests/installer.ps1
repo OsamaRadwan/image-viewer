@@ -17,6 +17,38 @@ function Invoke-ViewerPackage([string]$Path, [string[]]$Options) {
     if ($child.ExitCode) { throw "Setup process failed ($($child.ExitCode)) at $Path" }
 }
 
+function Test-ViewerRestart([string]$Setup, [string]$Viewer, [string[]]$Options) {
+    # Only the test setup starts the updated viewer hidden. Wait for the
+    # parent installer, then identify the new child by its unique full path.
+    if ($Setup -ne $testSetup -or (Split-Path -Parent (Split-Path -Parent $Viewer)) -ne $build) {
+        throw 'Unexpected restart test path.'
+    }
+    $old = Start-Process -FilePath $Viewer -WindowStyle Hidden -PassThru
+    try {
+        if (!$old.WaitForInputIdle(10000) -or $old.HasExited) { throw 'Could not start the old viewer.' }
+        $argsForUpdate = $Options + @("/IVPID=$($old.Id)")
+        $child = Start-Process -FilePath $Setup -ArgumentList $argsForUpdate -WindowStyle Hidden -PassThru
+        if ($child.WaitForExit(1800) -or $old.HasExited) { throw 'Setup did not wait for the initiating viewer.' }
+    } finally {
+        if (!$old.HasExited) { $old.Kill(); $old.WaitForExit() }
+        $old.Dispose()
+    }
+    if (!$child.WaitForExit(60000) -or $child.ExitCode) { throw 'Update did not finish after the old viewer closed.' }
+    $child.Dispose()
+    $instances = @(Get-Process -Name ImageViewer -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Viewer })
+    try {
+        if ($instances.Count -ne 1 -or !$instances[0].WaitForInputIdle(10000) -or $instances[0].HasExited) {
+            throw 'The updated viewer did not restart exactly once.'
+        }
+        Write-Host 'Verified setup waited for the old viewer and relaunched one updated viewer.'
+    } finally {
+        foreach ($instance in $instances) {
+            if (!$instance.HasExited) { $instance.Kill(); $instance.WaitForExit() }
+            $instance.Dispose()
+        }
+    }
+}
+
 function Test-ViewerShell([string]$Directory) {
     $shell = New-Object -ComObject Shell.Application
     foreach ($folder in 'Test Programs','Test Desktop') {
@@ -64,8 +96,17 @@ function Test-ViewerInstaller([string]$Setup, [string]$AppId, [bool]$ShellTest) 
     if ($ShellTest) { $options += '/TASKS="startmenu,desktopicon,openwith"' }
     else { $options += @('/NOICONS','/MERGETASKS="!startmenu,!desktopicon,!openwith"') }
     try {
-        foreach ($step in 'install','repair') {
-            Invoke-ViewerPackage $Setup ($options + @('/LOG="' + $build + '\setup-' + $label + '-' + $step + '.log"'))
+        foreach ($step in 'install','repair','update') {
+            $argsForStep = $options
+            if ($step -eq 'update') {
+                if (!$ShellTest) { continue }
+                # The viewer only specifies the folder. Reuse the user's
+                # existing per-installation shortcut and association choices.
+                $argsForStep = $quiet + @('/DIR="' + $folder + '"','/IVUPDATE=installed')
+            }
+            $argsForStep += @('/LOG="' + $build + '\setup-' + $label + '-' + $step + '.log"')
+            if ($step -eq 'update') { Test-ViewerRestart $Setup $viewer $argsForStep }
+            else { Invoke-ViewerPackage $Setup $argsForStep }
             $registration = Get-ItemProperty -LiteralPath $entry
             if ($registration.DisplayVersion -ne $version -or
                 $registration.UninstallString.Trim('"') -ne $uninstall -or
@@ -83,6 +124,16 @@ function Test-ViewerInstaller([string]$Setup, [string]$AppId, [bool]$ShellTest) 
                 # Damage only the disposable test notice to check in-place repair.
                 Set-Content -LiteralPath "$folder\ThirdPartyNotices.txt" -Value 'Test repair' -NoNewline
             }
+            if ($ShellTest -and $step -eq 'repair') {
+                Set-Content -LiteralPath "$folder\ThirdPartyNotices.txt" -Value 'Test update' -NoNewline
+                $oldZip = Join-Path $root 'ImageViewer-1.1.0-win-x64.zip'
+                if (Test-Path -LiteralPath $oldZip) {
+                    $old = [IO.Compression.ZipFile]::OpenRead($oldZip)
+                    try { [IO.Compression.ZipFileExtensions]::ExtractToFile($old.GetEntry('ImageViewer.exe'),$viewer,$true) }
+                    finally { $old.Dispose() }
+                }
+            }
+            if ($step -eq 'update') { Write-Host 'Verified in-place update and preserved installed shell options.' }
         }
         # Resolve the DLLs beside the installed executable. The matrix itself
         # is disposable and must not become part of the shipping package.
