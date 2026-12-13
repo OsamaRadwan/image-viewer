@@ -1,0 +1,87 @@
+# Image Viewer 1.0.6 validation
+
+**Status**  Local preview for Windows 11 x64. Automated functional checks passed. Release acceptance is still open. Warm launch exceeded the proposed limit, and rapid navigation varied across runs.
+
+## Version 1.0.6 Windows installer
+
+- **ImageViewer-1.0.6-Setup-x64.exe** is an unsigned, offline installer for the current Windows user. SHA-256 for the tested package is `BBF51C1D38B3AF340ED6F4263D8156985163A1574205980D093EF64E4101008D`.
+- **.\build.ps1 -Setup -Test** passed. The release installer ran silently in a fresh folder with spaces and Arabic characters. Its log confirmed a 64-bit, non-administrative install. The installed viewer and third-party notices matched the distribution files byte for byte.
+- The test verified the Installed apps entry, repaired a changed test copy of the notices, launched the installed executable with a generated image, and uninstalled it. Uninstall removed the application and its entry and preserved a deliberately unrelated test file. The test left no copy installed.
+- A second build redirected both shortcut destinations and the registry entries to private test locations. Windows Shell resolved the Start menu and desktop shortcuts to the installed viewer. All 12 supported extensions had the expected optional handler, quoted open command and application registration. The test verified that the installer left extension defaults unset and removed the test entries on uninstall.
+- The release test disabled shortcuts and associations. Interactive wizard pages and choosing a default app in Windows Settings were not tested manually. The installer uses the same viewer binary tested below.
+
+## Version 1.0.6 image format detection
+
+- A 200 × 200 PNG saved with a .jpg extension reproduced the reported failure in 1.0.5. Version 1.0.6 opened the same file with its original name. All 40,000 pixels on the viewer’s off-screen GDI surface matched an independent PNG decode. The original file’s SHA-256 digest remained unchanged. Only generated test images are used in the source package.
+- Automated tests compared mislabeled PNG, JPEG, GIF, WebP, BMP and AVIF images to correctly named copies. They covered full-resolution crops, transparency, orientation, animation frames, navigation and JPEG prefetch. A truncated PNG with a .jpg name still produced an error.
+- The full test suite passed and all 58 fixture hashes matched. The six native delete-dialog checks also passed. The development and distribution executables share SHA-256 `8F1101F1667DE31A8613BC997C1D63CA690DBCA1AE7EB80F8D9252BE82C375AB`.
+
+## Version 1.0.5 copy
+
+- The Copy button and Ctrl+C ran through the production window handlers in a hidden test window. The checks covered disabled states, repeated keys, completion feedback, busy clipboard handling, a changed source and an intervening copy.
+- The test used an in-memory stand-in for the system clipboard so it could leave personal clipboard data intact. Windows GDI read the bitmap, WIC decoded the PNG with transparency, and the Windows shell reader returned the correct Unicode path. The file transfer included a copy preference. Pasting into a live external application remains unverified.
+- The copied pixels matched the current animation frame and image orientation. Pan and zoom preserved the complete image. A rotated 8000 × 6000 JPEG produced a 6000 × 8000 bitmap with individual stripes visible at all four corners. The final local test took 47 ms for a 12 MP photo and 328 ms for the rotated 48 MP photo, excluding system clipboard transfer.
+- Windowed and full-screen toolbar checks covered 96, 120, 144, 168 and 192 DPI, widths from 534 to 1122 logical pixels, animation controls and a 10,000-entry count. All six native delete-dialog cases passed.
+- All 49 test picture hashes matched after the suite. The development and distribution executables share SHA-256 `CE83CCAB62912AF368389C5024EAB20506A8386BC6CFDCAF94CA27E08F898382`.
+
+## Version 1.0.4 delete confirmation
+
+- Compared with 1.0.3, the normal Confirm Delete fill changed from #82C3FF to #6AB0EF. A pixel comparison showed only the button area changed. The high-contrast sample was identical.
+
+- The styled Windows dialog retained keyboard focus and the default action on Confirm Delete. The six off-screen dialog cases checked Enter, Cancel, the close button, Esc and checkbox results. The test verified that checking the box before canceling did not request a preference change.
+- Renders were inspected at 96, 144 and 192 DPI, with a rotated preview, missing image, long filename, mixed English and Arabic folder path and a simulated contrast palette. The popup keeps full text in native labels and tooltips. It generates a temporary thumbnail from the decoded view.
+- The integration test checked the Delete key, repeated-key suppression, toolbar command, default confirmation, cancellation, checked opt-out, skipping subsequent prompts and restoring the prompt from More. The test substituted the shell and user-preference store, leaving actual photos and preferences untouched.
+- The full functional suite passed and all 49 fixture hashes matched. The application in **dist** and the development build are identical. The SHA-256 digest is `7D9441B715A2758FCCC5B6D64BBE0D1A9DAE95D380CE8C151B32C45D165A35C9`.
+- The performance results below were measured on 1.0.0. This update did not repeat the full benchmark.
+
+## Version 1.0.0 environment and method
+
+The final test run on 13 December 2026 used Windows 11 Enterprise build 26200, an Intel Core i7-1355U with 10 cores, about 23.7 GiB of visible RAM, Intel Iris Xe graphics, a 1920 × 1080 display and a Samsung PM9B1 NVMe drive. The brief specifies a four-core machine with 8 GB. Other applications remained active during this test.
+
+The 1.0.0 executable was compiled for x64 with GCC 16.2, optimization level O2 and static C++ and codec libraries. Its SHA-256 digest is `818AC36349FFF07D5EF982997DDECCE6B580B09C1D82D7FB842F98CC3E85C904`.
+
+Run **.\build.ps1 -Benchmark** in PowerShell 7 to generate the fixtures and repeat the suite. The generator creates six 4000 × 3000 JPEGs, including portrait orientation metadata, and an 8000 × 6000 JPEG with alternating one-pixel white and black stripes at each corner. The 10,000-entry test uses NTFS hard links to twelve generated copies, which exercises directory ordering and repeated decoding with a small amount of disk space.
+
+The test build uses the same application code, decoder workers and renderer as the viewer. It creates a private hidden window with a 1920 × 1080 client area. Tests time a complete paint to a GDI memory surface. Launch includes starting a separate test process and receiving its completion signal. Timings exclude actual monitor presentation. These are local estimates. They cannot certify the reference laptop's visible-result targets.
+
+## Results
+
+The first result column is the complete benchmark with a 60-second idle interval and directory stress test. The repeat column is a shorter run after adding a test-only dialog stand-in. The viewer executable stayed unchanged. Time percentiles use rank 29 of 30 sorted trials.
+
+| Measurement | Proposed limit | Complete benchmark | Repeat |
+| --- | ---: | ---: | ---: |
+| Portable app with notices | 15 MiB | 0.91 MiB | Same |
+| Warm launch, p95 | 200 ms | 214.06 ms | 229.03 ms |
+| Warm launch, median | — | 124.32 ms | 126.16 ms |
+| Next image immediately after returning to Fit, p95 | 100 ms | 116.62 ms | 84.01 ms |
+| Browse in both directions with 350 ms between actions, p95 | 100 ms | 90.12 ms | 46.80 ms |
+| First zoom movement, p95 | 33 ms | 14.92 ms | 9.48 ms |
+| Pan, p95 | 33 ms | 19.22 ms | 9.41 ms |
+| Empty private commit after five seconds | 20 MiB | 2.27 MiB | — |
+| Fitted private commit after five seconds | 64 MiB | 18.42 MiB | — |
+| Sampled private commit during standard zoom | 160 MiB | 64.57 MiB | 65.02 MiB |
+| Idle CPU over 60 seconds | 60 ms | 0 ms reported | — |
+| Process reads during idle interval | 0 | 0 | — |
+| Large photo fit from an open viewer | 1,000 ms | 259.72 ms | 138.02 ms |
+| Longest exit in launch trials | 1,000 ms | 206.48 ms | 58.30 ms |
+
+The large folder's first photo painted in 161.52 ms. Sorting completed at 241.58 ms. After reversing a burst of requests, the selected file matched the final request. After browsing 1,000 images, returning to the first and waiting five seconds, private commit grew from 19.90 MiB to 20.21 MiB. Growth was 0.31 MiB against the proposed 10 MiB limit.
+
+Private commit comes from the process memory counters. The zoom peak is sampled at completed detail frames. It may miss allocations within the decoder. The idle CPU figure is limited by Windows process accounting resolution. No separate GPU memory trace was collected.
+
+## Functional evidence
+
+- All 49 original fixture paths and SHA-256 digests matched before and after the automated suite. A test renamed and restored a picture while its decoded view remained open.
+- JPEG orientation values 1 through 8, PNG and WebP orientation, progressive JPEG, CMYK, BMP, GIF, alpha compositing, valid and invalid profiles, grayscale and linear-light profiles passed. The local AVIF codec decoded a generated file.
+- GIF and animated WebP timing, finite and infinite loops, pause, minimize, resume and reduced-motion startup passed in the test harness. Four detailed corners on the large JPEG passed the one-pixel stripe checks.
+- Natural sorting, exclusion of sibling directories and deferred formats, rapid reversal, damaged files, missing files and navigation recovery passed.
+- Native accessibility inspection showed Open image and the empty-state instruction. With a photo open, Windows exposed the named buttons including Delete, navigation, zoom, Fit, actual size, full screen and More, plus zoom and folder position text. Simulated 96, 144 and 192 DPI layouts passed geometry checks at multiple widths.
+- In 1.0.0 the Delete key and toolbar command reached the same confirmation. Version 1.0.1 made the confirmation button the default. Version 1.0.2 renamed it Confirm Delete. Repeated keydown was suppressed. The test stand-in canceled both requests. A separate Windows shell test rejected mismatched file identity and moved one newly generated disposable PNG copy into the Recycle Bin, leaving its original in place. Selection after a middle, final and only entry was checked separately.
+
+## Release checks still needed
+
+1. Repeat on the specified four-core, 8 GB laptop. Time five genuine reboot launches and record the slowest. Capture complete visible frames for 30 warm launches, navigation, zoom and pan trials. Address any remaining timing misses.
+2. Collect continuous process-private and GPU memory traces, including the large JPEG test. Verify network and disk activity with an independent trace. The app has no network client or background service.
+3. Check the installed and missing HEIC and AVIF codec cases on clean Windows systems. Test full keyboard operation, pointer gestures, real display scaling, contrast themes and a screen reader. Include Arabic and English filenames and physical 1:1 pixel mapping.
+4. Conduct the separate ten-person, first-use study, including at least three people who rarely use shortcuts. Record completion of each task independently. The original brief requires nine successes per task within its time limit.
+

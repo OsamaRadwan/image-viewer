@@ -1,0 +1,44 @@
+#include <windows.h>
+1 RT_MANIFEST "app.manifest"
+1 ICON "viewer.ico"
+1 VERSIONINFO
+FILEVERSION 1,0,6,0
+PRODUCTVERSION 1,0,6,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "ProductName", "Image Viewer"
+      VALUE "FileDescription", "Image Viewer"
+      VALUE "FileVersion", "1.0.6"
+      VALUE "ProductVersion", "1.0.6"
+      VALUE "OriginalFilename", "ImageViewer.exe"
+      VALUE "InternalName", "ImageViewer"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+
+#include "dialog_ids.h"
+
+// The dialog manager provides modality, native button behavior and keyboard
+// navigation. The viewer sizes and paints the controls at the current DPI.
+IDD_RECYCLE DIALOGEX 0, 0, 300, 180
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CLIPCHILDREN
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Delete picture?", IDC_HEADING, 0, 0, 1, 1, SS_NOPREFIX
+    LTEXT "This picture will move to the Recycle Bin.", IDC_SUMMARY, 0, 0, 1, 1, SS_NOPREFIX
+    LTEXT "", IDC_IMAGE_NAME, 0, 0, 1, 1, SS_NOPREFIX | SS_NOTIFY
+    LTEXT "", IDC_LOCATION, 0, 0, 1, 1, SS_NOPREFIX | SS_NOTIFY
+    DEFPUSHBUTTON "Confirm Delete", IDYES, 0, 0, 1, 1
+    PUSHBUTTON "Cancel", IDCANCEL, 0, 0, 1, 1
+    AUTOCHECKBOX "Don't show this again", IDC_REMEMBER, 0, 0, 1, 1, WS_TABSTOP
+    PUSHBUTTON "Close", IDC_DISMISS, 0, 0, 1, 1
+END

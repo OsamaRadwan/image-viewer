@@ -1,0 +1,10 @@
+.build/
+dist/
+*.user
+.vs/
+__pycache__/
+
+
+# Generated packages are added explicitly for selected builds.
+/ImageViewer-*.zip
+/ImageViewer-*-Setup-x64.exe
