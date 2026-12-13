@@ -1,5 +1,6 @@
 # Smoke-test the release with shell integration disabled, then test all options
 # using a separate AppId and private destinations for the shortcuts and registry.
+param([switch]$CameraTest)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $build = (Resolve-Path -LiteralPath "$root\.build").Path
@@ -35,13 +36,15 @@ function Test-ViewerShell([string]$Directory) {
         throw 'Default apps registration mismatch.'
     }
     $associations = Get-Item -LiteralPath "HKCU:\$capabilities\FileAssociations"
-    foreach ($ext in '.jpg','.jpeg','.jpe','.jfif','.png','.bmp','.dib','.gif','.webp','.heic','.heif','.avif') {
+    $extensions = & "$root\installer\formats.ps1"
+    if ($associations.GetValueNames().Count -ne $extensions.Count) { throw 'Unexpected file association count.' }
+    foreach ($ext in $extensions) {
         $extension = Get-Item -LiteralPath "$classes\$ext"
         $handlers = Get-Item -LiteralPath "$classes\$ext\OpenWithProgids"
         if ($null -ne $extension.GetValue('') -or $id -notin $handlers.GetValueNames() -or
             $associations.GetValue($ext) -ne $id) { throw "File association mismatch for $ext" }
     }
-    Write-Host 'Start menu, desktop and 12 optional image associations verified in isolation.'
+    Write-Host "Start menu, desktop and $($extensions.Count) optional image associations verified in isolation."
 }
 
 function Test-ViewerInstaller([string]$Setup, [string]$AppId, [bool]$ShellTest) {
@@ -67,7 +70,9 @@ function Test-ViewerInstaller([string]$Setup, [string]$AppId, [bool]$ShellTest) 
             if ($registration.DisplayVersion -ne $version -or
                 $registration.UninstallString.Trim('"') -ne $uninstall -or
                 $registration.InstallLocation.TrimEnd('\') -ne $folder) { throw 'Unexpected Installed apps registration.' }
-            foreach ($file in 'ImageViewer.exe','ThirdPartyNotices.txt') {
+            $codecs = & "$root\installer\runtime.ps1" | ForEach-Object { "codecs\$_" }
+            if ('codecs\ViewerFormats.dll' -notin $codecs) { throw 'Missing codec module.' }
+            foreach ($file in @('ImageViewer.exe','ThirdPartyNotices.txt') + $codecs) {
                 if ((Get-FileHash -LiteralPath "$folder\$file").Hash -ne (Get-FileHash -LiteralPath "$root\dist\$file").Hash) {
                     throw "Mismatch in installed $file"
                 }
@@ -79,7 +84,21 @@ function Test-ViewerInstaller([string]$Setup, [string]$AppId, [bool]$ShellTest) 
                 Set-Content -LiteralPath "$folder\ThirdPartyNotices.txt" -Value 'Test repair' -NoNewline
             }
         }
-        $fixture = "$build\fixtures\mixed\Photo2.jpg"
+        # Resolve the DLLs beside the installed executable. The matrix itself
+        # is disposable and must not become part of the shipping package.
+        $probe = Join-Path $folder 'formats.exe'
+        Copy-Item -LiteralPath "$build\formats.exe" -Destination $probe
+        try {
+            Push-Location $root
+            try {
+                $matrixArgs=@()
+                if ($CameraTest) { $matrixArgs+='--cameras' }
+                & $probe @matrixArgs *> "$build\setup-$label-formats.log"
+                if ($LASTEXITCODE) { throw "Installed format matrix failed for $label." }
+                Get-Content -LiteralPath "$build\setup-$label-formats.log" -Tail 1
+            } finally { Pop-Location }
+        } finally { Remove-Item -LiteralPath $probe }
+        $fixture = "$build\fixtures\format-cases\motion.jxl"
         $child = Start-Process -FilePath $viewer -ArgumentList ('"' + $fixture + '"') -WorkingDirectory $folder -WindowStyle Hidden -PassThru
         try {
             if (!$child.WaitForInputIdle(10000) -or $child.HasExited -or $child.Path -ne $viewer) {

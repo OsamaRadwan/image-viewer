@@ -1,10 +1,10 @@
-# Image Viewer 1.0.6
+# Image Viewer 1.1.0
 
 Image Viewer runs on Windows 11 x64. Choose the setup file or the portable version. Both work offline without a .NET runtime or a background service.
 
 ## Install
 
-Run **ImageViewer-1.0.6-Setup-x64.exe**. It installs for your Windows account in **%LOCALAPPDATA%\Programs\Image Viewer** by default. You can select a different folder. The default location needs no administrator privileges.
+Run **ImageViewer-1.1.0-Setup-x64.exe**. It installs for your Windows account in **%LOCALAPPDATA%\Programs\Image Viewer** by default. You can select a different folder. The default location needs no administrator privileges.
 
 Setup offers a Start menu shortcut, an optional desktop shortcut and **Open with** integration. The Start menu and **Open with** options are selected by default. Your existing photo defaults stay unchanged. To choose Image Viewer as your default later, use **Settings → Apps → Default apps**.
 
@@ -12,7 +12,7 @@ Run setup again to repair the installation. To remove it, go to **Settings → A
 
 ## Portable version
 
-Run **dist\ImageViewer.exe** or drop a picture on the executable. Keep **ThirdPartyNotices.txt** beside the executable when copying it. You can also extract the two files from **ImageViewer-1.0.6-win-x64.zip**. To open a photo from Explorer, choose **Open with** and browse to the executable.
+Extract **ImageViewer-1.1.0-win-x64.zip**, then run **ImageViewer.exe**. Keep the **codecs** folder and **ThirdPartyNotices.txt** beside the executable. The extra image readers load when you open a format that needs them. You can also run **dist\ImageViewer.exe** after a build.
 
 ## Viewing
 
@@ -49,14 +49,38 @@ When the view has no temporary rotation and the local file is still available, y
 
 **Delete is the only action that moves an original.** Holding Delete does not approve repeated actions. The viewer rechecks the file identity, modification time and size, then requests recycling from the Windows shell. It has no permanent-delete fallback. Restore the item from the Windows Recycle Bin if needed. The viewer advances to the next entry, goes back one if the final entry was removed, or shows Open image when the folder is empty. Delete stays disabled until the selection is known and is unavailable for missing files.
 
-## Formats and limits
+## Pictures and animation
 
-- JPEG, PNG, BMP, GIF and WebP are supported locally. GIF and animated WebP support loop counts, frame delays, pause on minimize and Windows reduced motion.
-- The viewer checks the contents of files with supported picture extensions. A PNG downloaded as **.jpg** opens directly, and **File details** shows PNG. The filename and file contents stay unchanged.
-- HEIC, HEIF and AVIF use a compatible installed Windows codec. The app reports when it cannot decode them. TIFF, SVG and camera RAW are outside this version.
+The viewer recognizes [100 tested filename extensions](FORMAT_TESTS.md). The Open dialog, folder navigation and optional Explorer registrations use [the same list](src/formats.hpp). The installer and portable ZIP include readers for HEIC, AVIF and JPEG XL. A PNG downloaded with a **.jpg** name opens as PNG without being renamed or rewritten. **Ctrl+I** shows the detected format.
+
+| Content | Supported extensions |
+| --- | --- |
+| Photos and web images | jpg, jpeg, jpe, jfif, jif, jfi, png, apng, gif, webp, mng, jng, mjpeg, mjpg, mpo |
+| AVIF, HEIF and JPEG XL | avif, avifs, heic, heif, hif, heics, heifs, jxl |
+| TIFF, JPEG XR and JPEG 2000 | tif, tiff, jxr, wdp, hdp, jp2, j2k, j2c, jpc |
+| Bitmaps, icons and cursors | bmp, dib, ico, cur, ani, icns |
+| Vector drawings and animations | svg, svgz, lot, lottie, tgs |
+| Artwork and textures | psd, psb, xcf, kra, ora, dds, tga, targa, qoi |
+| Floating-point and high dynamic range | exr, hdr, rgbe, pfm |
+| Portable maps | pbm, pgm, ppm, pnm, pam |
+| Other rasters | pcx, xbm, xpm, sgi, rgb, rgba, bw, ras, sun, ff, farbfeld |
+| Camera RAW | dng, 3fr, arw, cr2, cr3, crw, dcr, erf, fff, iiq, kdc, mdc, mos, mrw, nef, nrw, orf, ori, pef, raf, raw, rw2, rwl, sr2, srf, srw |
+| Embedded JPEG previews | cam, x3f |
+
+**Play and Pause** work with GIF, animated WebP, APNG (including animated .png), AVIF and HEIF image sequences, animated JPEG XL, ANI, simple MNG, Motion JPEG, Lottie and Telegram stickers. Press **Space** while the picture has focus. Playback pauses on minimize and starts paused when Windows reduces motion. A copied animation frame keeps its current rotation.
+
+**What the viewer displays**
+
+- TIFF and MPO show the first picture. HEIF collections show the primary image. Timed sequences play. Raw concatenated Motion JPEG frames use 25 fps. Separate video and audio files are outside this viewer.
+- Photoshop files use their composite. Krita and OpenRaster use the saved merged PNG. The XCF reader combines supported 8-bit layers. Complex layer effects, masks and editing features can differ from the source editor. ICNS needs a PNG representation.
+- SVG and SVGZ render a static image. The viewer rejects external image references and DTDs. Lottie and TGS support self-contained vector animations. The reader uses the selected or first animation from dotLottie packages. Scripts, external assets and expressions are disabled. You can open Lottie JSON directly via **All files** without registering general JSON files as pictures.
+- RAW support depends on the camera and compression. **Embedded JPEG preview** in File details means the file supplied a preview, whose dimensions may be smaller than the sensor image. GoPro GPR and ARRI RAW are unsupported. OpenEXR supports ordinary single-part images. The display and clipboard use 8 bits per color channel.
+
+## Size and resource limits
+
 - Fit uses reduced pixel data. Zoom requests detail asynchronously. For large photos the viewer requests a region around the visible area. If you move the source externally, the already decoded view remains available, but higher detail may require reopening it.
 - A single reduced JPEG neighbor can be held in memory after a short pause. There is no on-disk thumbnail cache, catalog or viewer history. The Windows file picker is opened with the do-not-add-to-recent flag.
-- Encoded input is limited to 128 MiB. JPEG dimensions are capped at 200 megapixels, other still images at 64 megapixels and each dimension at 100,000 pixels. GIF and animated WebP are limited to 48 MiB of encoded data and 6 megapixels per canvas. Large or invalid files report an error in the viewer.
+- The file size ceiling is 128 MiB. JPEG is limited to 200 megapixels, other stills to 64 megapixels and each dimension to 100,000 pixels. Animations allow up to 96 MiB and 12 megapixels per canvas, including 3840 × 2160. Individual readers can apply lower memory and format limits. SVG and Lottie documents are capped at 16 MiB.
 - This is an unsigned local build. See [Validation](VALIDATION.md) for the test hardware, measured results and remaining acceptance checks.
 
 ## Build
@@ -67,13 +91,16 @@ From this folder in PowerShell 7 on Windows 11 x64, run the following commands a
 .\build.ps1
 .\build.ps1 -Setup
 .\build.ps1 -Setup -Test
+.\build.ps1 -Setup -CameraTest
 .\build.ps1 -Test
 .\build.ps1 -Benchmark
 ~~~
 
-The first build downloads hash-pinned versions of [w64devkit](https://github.com/skeeto/w64devkit/releases/tag/v2.12.0), [libwebp](https://developers.google.com/speed/webp/download) and [Little CMS](https://github.com/mm2/Little-CMS/releases/tag/lcms2.20) into **.build**. Allow about 1 GiB for temporary compiler files. Use **-UsePath** with an existing compatible MinGW-w64 compiler, GNU make and windres. Use **-Rebuild** to force compilation. Close a running copy before replacing an existing build.
+The first build downloads hash-pinned versions of [w64devkit](https://github.com/skeeto/w64devkit/releases/tag/v2.12.0), [libwebp](https://developers.google.com/speed/webp/download), [Little CMS](https://github.com/mm2/Little-CMS/releases/tag/lcms2.20) and [the additional reader libraries](installer/codecs.ps1) into **.build**. Allow several GiB of free space for a full build and test run. Use **-UsePath** with a compatible MinGW-w64 compiler, GNU make, windres, gendef and dlltool. Use **-Rebuild** to force compilation. Close a running copy before replacing an existing build.
 
-**-Setup** creates a single offline installer in the project root. The first run verifies and extracts [Inno Setup 6.7.4](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_4) in portable mode under **.build**. The package contains the viewer, third-party notices and uninstall support. If **dist** is already current, run **.\installer\build-setup.ps1** to package it directly.
+**-Setup** creates the offline installer and a verified portable ZIP in the project root. The first run verifies and extracts [Inno Setup 6.7.4](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_4) in portable mode under **.build**. If **dist** is current, you can also run **.\installer\build-setup.ps1** and **.\installer\build-portable.ps1** directly.
+
+**-CameraTest** includes **-Test** plus 27 hash-verified camera originals from [raw.pixls.us](https://raw.pixls.us/). These use about 350 MiB of local cache. The build excludes the originals from the installer and ZIP. See [test instructions](tests/README.md) and [validation results](VALIDATION.md).
 
 **-Setup -Test** also tests installation, repair, launch and removal in disposable project folders. A test build redirects shortcut and file association destinations to private locations. The real package test temporarily creates an Installed apps entry with shortcuts and associations disabled. It skips that step if Image Viewer is already installed.
 
@@ -94,6 +121,7 @@ make.exe test-recycle
 - **src/ui.cpp** draws the interface and lays out accessible native controls.
 - **src/clipboard.cpp** prepares full-size bitmaps, transparent PNGs and file references for Windows clipboard consumers.
 - **src/decode.cpp** decodes stills and animations and applies embedded profiles.
+- **src/containers.cpp** handles frame tables, icons and merged previews. **src/codecs** builds the on-demand image readers.
 - **src/view.cpp** handles orientation, physical pixels, interpolation and transparency.
 - **src/workers.cpp** and **src/prefetch.cpp** manage asynchronous requests and the one-neighbor limit.
 - **src/delete_dialog.cpp** displays the confirmation using the viewer’s shared drawing helpers in **src/style.hpp**. **src/delete_action.cpp** handles preferences and selection changes. **src/recycle.cpp** contains the shell operation.

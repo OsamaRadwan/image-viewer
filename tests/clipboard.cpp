@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "animations.hpp"
 #include <shellapi.h>
 #include <wincodec.h>
 #include <wrl/client.h>
@@ -204,15 +205,19 @@ int testClipboard(App& app,const wstring& root) {
         Clipboard clip(100,160,app.path);
         EXPECT(clip.at(0,0)==0xff0000ff && clip.at(99,0)==0xffff0000);
     }
-    load(L"loop.gif");
-    if (!app.playing) app.command(play);
-    auto first=app.image.pixels.data.front();
-    waitUntil([&] { return app.image.pixels.data.front()!=first; });
-    auto frame=app.image.pixels.data.front();
-    shortcut(true);
-    waitCopy();
-    {
-        Clipboard clip(120,80,app.path);
+    for (auto name:animations) {
+        load((std::wstring(L"format-cases\\")+name).c_str());
+        EXPECT(app.animated());
+        if (!app.animated()) continue;
+        if (!app.playing) app.command(play);
+        auto first=app.image.pixels.data.front();
+        waitUntil([&] { return !app.ready() || app.image.pixels.data.front()!=first; });
+        EXPECT(app.ready());
+        if (!app.ready()) continue;
+        auto frame=app.image.pixels.data.front();
+        shortcut(true);
+        waitCopy();
+        Clipboard clip(app.image.width,app.image.height,app.path);
         EXPECT(clip.at(0,0)==frame);
     }
     EXPECT(errors==0);

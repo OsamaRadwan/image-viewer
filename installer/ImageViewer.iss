@@ -1,4 +1,4 @@
-; Build with .\build.ps1 -Setup. Only the two release files go into Setup.
+; Build with .\build.ps1 -Setup. Include only the production codec bundle.
 #define Binary AddBackslash(SourcePath) + "..\dist\ImageViewer.exe"
 #define ViewerVersion GetFileProductVersion(Binary)
 #define PictureID "ImageViewer.Native.Picture"
@@ -74,6 +74,7 @@ Name: "openwith"; Description: "Show Image Viewer in &Open with for supported pi
 [Files]
 Source: "dist\ImageViewer.exe"; DestDir: "{app}"; Flags: replacesameversion
 Source: "dist\ThirdPartyNotices.txt"; DestDir: "{app}"; Flags: ignoreversion
+#include "..\.build\viewer-files.iss"
 
 [Icons]
 Name: "{#Programs}\Image Viewer"; Filename: "{app}\ImageViewer.exe"; WorkingDir: "{app}"; Tasks: startmenu
@@ -97,7 +98,7 @@ Root: HKCU; Subkey: "{#Software}\{#AppKey}\Capabilities"; ValueType: string; Val
 Root: HKCU; Subkey: "{#Software}\{#AppKey}\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: """{app}\ImageViewer.exe"",0"; Tasks: openwith
 Root: HKCU; Subkey: "{#Software}\RegisteredApplications"; ValueType: string; ValueName: "{#AppKey}"; ValueData: "{#Software}\{#AppKey}\Capabilities"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: openwith
 
-#dim Extensions[12] {".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".bmp", ".dib", ".gif", ".webp", ".heic", ".heif", ".avif"}
+#include "..\.build\viewer-formats.iss"
 #define Index
 #sub RegisterExtension
 Root: HKCU; Subkey: "{#Software}\Classes\{#Extensions[Index]}"; Flags: uninsdeletekeyifempty; Tasks: openwith

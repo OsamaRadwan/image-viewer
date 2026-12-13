@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "formats.hpp"
 #include <windowsx.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -55,11 +56,20 @@ void App::choose() {
         message(hwnd,L"Open image",L"Drop a picture into this window to open it.");
         return;
     }
-    COMDLG_FILTERSPEC types[]={
-        {L"Pictures",L"*.jpg;*.jpeg;*.jpe;*.jfif;*.png;*.bmp;*.dib;*.gif;*.webp;*.heic;*.heif;*.avif"},
-        {L"JPEG",L"*.jpg;*.jpeg;*.jpe;*.jfif"},{L"PNG",L"*.png"},{L"Bitmap",L"*.bmp;*.dib"},
-        {L"GIF",L"*.gif"},{L"WebP",L"*.webp"},{L"HEIC and AVIF",L"*.heic;*.heif;*.avif"}};
-    dialog->SetFileTypes(UINT(std::size(types)),types);
+    std::vector<std::pair<wstring,wstring>> groups{{L"All pictures",L""}};
+    for (const auto& type:fileTypes) {
+        if (groups.back().first!=type.group) groups.emplace_back(type.group,L"");
+        forEachExtension(type,[&](std::wstring_view ext) {
+            for (auto* pattern:{&groups.front().second,&groups.back().second}) {
+                if (!pattern->empty()) *pattern+=L';';
+                pattern->append(L"*.").append(ext);
+            }
+        });
+    }
+    groups.emplace_back(L"All files",L"*.*");
+    std::vector<COMDLG_FILTERSPEC> types;
+    for (const auto& [name,pattern]:groups) types.push_back({name.c_str(),pattern.c_str()});
+    dialog->SetFileTypes(UINT(types.size()),types.data());
     dialog->SetTitle(L"Open image");
     DWORD flags=0;
     dialog->GetOptions(&flags);

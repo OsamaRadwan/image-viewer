@@ -1,4 +1,8 @@
+#include "image_limits.hpp"
 #include "decode.hpp"
+#include "formats.hpp"
+#include "containers.hpp"
+#include "codec_api.hpp"
 #include "file_identity.hpp"
 #include <windows.h>
 #include <wincodec.h>
@@ -22,7 +26,6 @@ using Buffer = std::vector<uint8_t>;
 
 namespace {
 constexpr size_t MiB = 1024*1024;
-constexpr size_t maxEncoded = 128*MiB;
 constexpr size_t maxProfile = 8*MiB;
 
 void require(bool condition, Error failure=Error::damaged) {
@@ -33,7 +36,7 @@ void check(HRESULT hr) {
     if (hr == WINCODEC_ERR_COMPONENTNOTFOUND) throw Error::codec;
     require(SUCCEEDED(hr));
 }
-void dimensions(int w, int h, int64_t cap=200000000) {
+void dimensions(int w, int h, int64_t cap=maxJpegPixels) {
     require(w>0 && h>0);
     require(w<=100000 && h<=100000 && int64_t(w)*h <= cap,Error::tooLarge);
 }
@@ -54,7 +57,7 @@ Buffer readFile(const wstring& path, Image& im) {
     require(GetFileInformationByHandle(h.value,&meta),Error::missing);
     static_cast<FileIdentity&>(im)=fileIdentity(meta);
     require(im.bytes>0);
-    require(im.bytes<=maxEncoded,Error::tooLarge);
+    require(im.bytes<=maxEncodedBytes,Error::tooLarge);
     Buffer bytes(im.bytes);
     DWORD got=0;
     require(ReadFile(h.value,bytes.data(),DWORD(im.bytes),&got,nullptr) && got==im.bytes,Error::missing);
@@ -70,12 +73,58 @@ uint32_t be32(const uint8_t* b) {
 
 // A download can have the wrong extension. Select the decoder, orientation
 // handling and pixel limits from the bytes already read for this image.
-const wchar_t* headerFormat(ByteSpan bytes) {
+const wchar_t* headerFormat(ByteSpan bytes, const wstring& hint) {
     if (starts(bytes,"\x89PNG\r\n\x1a\n",8)) return L"PNG";
-    if (starts(bytes,"\xff\xd8\xff",3)) return L"JPEG";
+    if (starts(bytes,"\x8aMNG\r\n\x1a\n",8)) return L"MNG";
+    if (starts(bytes,"\x8bJNG\r\n\x1a\n",8)) return L"JNG";
+    if (starts(bytes,"\xff\xd8\xff",3))
+        return hint==L"Motion JPEG"?L"Motion JPEG":hint==L"MPO"?L"MPO":L"JPEG";
     if (starts(bytes,"GIF87a",6) || starts(bytes,"GIF89a",6)) return L"GIF";
     if (starts(bytes,"BM",2)) return L"BMP";
     if (bytes.size()>=12 && starts(bytes,"RIFF",4) && starts(bytes.subspan(8),"WEBP",4)) return L"WebP";
+    if (bytes.size()>=12 && starts(bytes,"RIFF",4) && starts(bytes.subspan(8),"ACON",4)) return L"ANI";
+    if (starts(bytes,"II\xbc\x01",4)) return L"JPEG XR";
+    if (starts(bytes,"II*\0",4) || starts(bytes,"MM\0*",4)) {
+        if (hint==L"Camera RAW" || (bytes.size()>10 && starts(bytes.subspan(8),"CR\2",3))) return L"Camera RAW";
+        return L"TIFF";
+    }
+    if (starts(bytes,"\0\0\1\0",4)) return L"ICO";
+    if (starts(bytes,"\0\0\2\0",4) && hint!=L"TGA") return L"CUR";
+    if (starts(bytes,"icns",4)) return L"ICNS";
+    if (starts(bytes,"\xff\x0a",2) || starts(bytes,"\0\0\0\x0cJXL \r\n\x87\n",12)) return L"JPEG XL";
+    if (starts(bytes,"\xff\x4f\xff\x51",4) || starts(bytes,"\0\0\0\x0cjP  \r\n\x87\n",12)) return L"JPEG 2000";
+    if (starts(bytes,"8BPS",4)) return L"PSD";
+    if (starts(bytes,"gimp xcf ",9)) return L"GIMP";
+    if (starts(bytes,"qoif",4)) return L"QOI";
+    if (starts(bytes,"DDS ",4)) return L"DDS";
+    if (starts(bytes,"v/1\x01",4)) return L"OpenEXR";
+    if (starts(bytes,"#?RADIANCE",10) || starts(bytes,"#?RGBE",6)) return L"HDR";
+    if (starts(bytes,"farbfeld",8)) return L"Farbfeld";
+    if (starts(bytes,"\x59\xa6\x6a\x95",4)) return L"SUN";
+    if (starts(bytes,"\x01\xda",2)) return L"SGI";
+    if (starts(bytes,"/* XPM */",9)) return L"XPM";
+    if (starts(bytes,"#define ",8)) return L"XBM";
+    if (bytes.size()>=3 && bytes[0]=='P' && (bytes[2]==' ' || bytes[2]=='\n' || bytes[2]=='\r' || bytes[2]=='\t')) {
+        switch (bytes[1]) {
+        case '1': case '4':return L"PBM";
+        case '2': case '5':return L"PGM";
+        case '3': case '6':return L"PPM";
+        case '7':return L"PAM";
+        case 'F': case 'f':return L"PFM";
+        }
+    }
+    if (starts(bytes,"\x0a",1) && bytes.size()>128 && bytes[1]<=5 && bytes[2]==1 &&
+        (bytes[3]==1 || bytes[3]==2 || bytes[3]==4 || bytes[3]==8)) return L"PCX";
+    if (bytes.size()>=26 && starts(bytes.last(18),"TRUEVISION-XFILE.\0",18)) return L"TGA";
+    if (bytes.size()>=4) {
+        std::string_view text(reinterpret_cast<const char*>(bytes.data()),min<size_t>(bytes.size(),4096));
+        auto first=text.find_first_not_of("\xef\xbb\xbf \n\t\r");
+        if (first<text.size() && text[first]=='<' && text.find("<svg",first)!=text.npos) return L"SVG";
+        // Accept Lottie JSON on direct open, without claiming every .json
+        // document as a picture in Explorer or in the folder navigation list.
+        if (first<text.size() && text[first]=='{' && text.find("\"fr\"")!=text.npos &&
+            text.find("\"op\"")!=text.npos && text.find("\"ip\"")!=text.npos) return L"Lottie";
+    }
     if (bytes.size()>=16 && starts(bytes.subspan(4),"ftyp",4)) {
         // Check the major and compatible brands, skipping the minor version.
         // An AVIF may also carry the general HEIF compatibility brand.
@@ -85,6 +134,7 @@ const wchar_t* headerFormat(ByteSpan bytes) {
         for (size_t i=8;i<min<size_t>(size,256);i+=4) {
             if (i==12) continue;
             std::string_view brand(reinterpret_cast<const char*>(bytes.data()+i),4);
+            if (brand=="crx ") return L"Camera RAW";
             if (brand=="avif" || brand=="avis") return L"AVIF";
             if (brand=="heic" || brand=="heix" || brand=="mif1" || brand=="msf1" ||
                 brand=="hevc" || brand=="hevx" || brand=="heim" || brand=="heis") heif=true;
@@ -92,6 +142,37 @@ const wchar_t* headerFormat(ByteSpan bytes) {
         if (heif) return L"HEIC";
     }
     return nullptr;
+}
+
+const codec::Api& codecs() {
+    // The extra readers are shipped beside the app. Never search the photo
+    // folder or PATH for executable code, even when started from Explorer.
+    static const codec::Api* api=[]() -> const codec::Api* {
+        wstring path(32768,0);
+        auto size=GetModuleFileNameW(nullptr,path.data(),DWORD(path.size()));
+        if (size==0 || size>=path.size()) return nullptr;
+        path.resize(size);
+        path=folder(path)+L"codecs\\ViewerFormats.dll";
+        auto module=LoadLibraryExW(path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (!module) return nullptr;
+        auto address=GetProcAddress(module,"viewerCodecs");
+        codec::Entry entry{};
+        static_assert(sizeof(entry)==sizeof(address));
+        std::memcpy(&entry,&address,sizeof(entry));
+        const auto* result=entry?entry():nullptr;
+        return result && result->version==codec::version?result:nullptr;
+    }();
+    require(api,Error::codec);
+    return *api;
+}
+void checked(codec::Status status) {
+    switch (status) {
+    case codec::Status::ok: return;
+    case codec::Status::invalid: throw Error::damaged;
+    case codec::Status::tooLarge: throw Error::tooLarge;
+    case codec::Status::unsupported: throw Error::unsupported;
+    default: throw Error::codec;
+    }
 }
 
 int exifOrientation(ByteSpan s) {
@@ -270,14 +351,14 @@ bool localPath(const wstring& path) {
 wstring formatFor(const wstring& path) {
     auto dot=path.find_last_of(L'.');
     if (dot==wstring::npos) return {};
-    auto ext=path.c_str()+dot+1;
-    if (!_wcsicmp(ext,L"jpg") || !_wcsicmp(ext,L"jpeg") || !_wcsicmp(ext,L"jpe") || !_wcsicmp(ext,L"jfif")) return L"JPEG";
-    if (!_wcsicmp(ext,L"png")) return L"PNG";
-    if (!_wcsicmp(ext,L"bmp") || !_wcsicmp(ext,L"dib")) return L"BMP";
-    if (!_wcsicmp(ext,L"gif")) return L"GIF";
-    if (!_wcsicmp(ext,L"webp")) return L"WebP";
-    if (!_wcsicmp(ext,L"heic") || !_wcsicmp(ext,L"heif")) return L"HEIC";
-    if (!_wcsicmp(ext,L"avif")) return L"AVIF";
+    auto ext=std::wstring_view(path).substr(dot+1);
+    for (const auto& type:fileTypes) {
+        bool match=false;
+        forEachExtension(type,[&](std::wstring_view name) {
+            if (name.size()==ext.size() && !_wcsnicmp(ext.data(),name.data(),name.size())) match=true;
+        });
+        if (match) return wstring(type.name);
+    }
     return {};
 }
 bool supported(const wstring& name) { return !formatFor(name).empty(); }
@@ -289,22 +370,70 @@ struct Decoder::Impl {
         ComPtr<IWICStream> stream;
         ComPtr<IWICBitmapDecoder> wic;
         WebPAnimDecoder* web{};
+        void* reader{};
+        Container container;
         Color color;
         Pixels canvas, restore;
-        int w{}, h{}, orientation{1}, index{}, count{}, play{}, plays{}, timestamp{};
+        int w{}, h{}, orientation{1}, index{}, count{}, timestamp{};
+        uint32_t play{},plays{};
         Rect previous{};
         int disposal{};
-        ~Animation() { if (web) WebPAnimDecoderDelete(web); }
+        ~Animation() {
+            if (web) WebPAnimDecoderDelete(web);
+            if (reader) codecs().close(reader);
+        }
     };
     ComPtr<IWICImagingFactory> factory;
     std::unique_ptr<Animation> active;
+
+    void createFactory() {
+        if (!factory) check(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,
+                                             IID_PPV_ARGS(factory.GetAddressOf())));
+    }
+
+    void fromCodec(Animation& a,codec::Frame f,const Request& req, Image& im) {
+        dimensions(f.width,f.height,f.delay?maxAnimationPixels:maxStillPixels);
+        require(f.rgba && f.delay>=0);
+        im.width=f.width; im.height=f.height; im.orientation=f.orientation;
+        im.duration=f.delay; im.last=f.last;
+        if (im.duration) {
+            require(!a.w || (a.w==im.width && a.h==im.height));
+            a.w=im.width; a.h=im.height;
+            im.region={0,0,im.width,im.height};
+            im.pixels.resize(im.width,im.height);
+        } else plan(im,req);
+        if (im.pixels.w==im.region.w && im.pixels.h==im.region.h) {
+            const Rect& r=im.region;
+            for (int y=0;y<r.h;++y) {
+                auto* src=f.rgba+4*(size_t(y+r.y)*im.width+r.x);
+                auto* dst=im.pixels.data.data()+size_t(y)*r.w;
+                for (int x=0;x<r.w;++x,src+=4)
+                    dst[x]=(uint32_t(src[3])<<24)|(src[0]<<16)|(src[1]<<8)|src[2];
+            }
+        } else {
+            createFactory();
+            ComPtr<IWICBitmap> bitmap;
+            auto& pixelFormat=f.premultiplied ? GUID_WICPixelFormat32bppPRGBA : GUID_WICPixelFormat32bppRGBA;
+            check(factory->CreateBitmapFromMemory(im.width,im.height,pixelFormat,im.width*4,
+                                                   UINT(im.width*im.height*4),f.rgba,&bitmap));
+            convert(factory.Get(),bitmap.Get(),im.pixels,im.region,!f.premultiplied,false);
+        }
+        if (!f.premultiplied) a.color.apply(im.pixels);
+    }
+
+    void extended(Animation& a,const Request& req,Image& im) {
+        codec::Frame f;
+        checked(codecs().open(im.format.c_str(),a.bytes.data(),a.bytes.size(),&a.reader,&f));
+        if (f.profile && f.profileSize && !f.premultiplied) a.color.init({f.profile,f.profileSize});
+        fromCodec(a,f,req,im);
+    }
 
     void gifFrame(Animation& a, Image& out) {
         ComPtr<IWICBitmapFrameDecode> frame;
         check(a.wic->GetFrame(a.index,&frame));
         UINT w,h;
         check(frame->GetSize(&w,&h));
-        dimensions(w,h,6000000);
+        dimensions(w,h,maxAnimationPixels);
         ComPtr<IWICMetadataQueryReader> meta;
         frame->GetMetadataQueryReader(&meta);
         int x=field(meta.Get(),L"/imgdesc/Left"), y=field(meta.Get(),L"/imgdesc/Top");
@@ -334,7 +463,87 @@ struct Decoder::Impl {
         out.pixels=a.canvas;
     }
 
+    void pngFrame(Animation& a,Image& im) {
+        auto& f=a.container.frames.at(a.index);
+        if (!a.index) {
+            a.canvas.resize(a.w,a.h);
+            std::fill(a.canvas.data.begin(),a.canvas.data.end(),0);
+        } else if (a.disposal==1) {
+            auto r=a.previous;
+            for (int y=0;y<r.h;++y)
+                std::fill_n(a.canvas.data.begin()+(y+r.y)*a.w+r.x,r.w,0);
+        } else if (a.disposal==2) {
+            a.canvas.data.swap(a.restore.data);
+        }
+        if (f.disposal==2) a.restore=a.canvas;
+        a.disposal=f.disposal;
+        a.previous=f.rect;
+        Animation encoded;
+        encoded.bytes=a.container.makePng(a.index);
+        Image patch;
+        patch.format=L"PNG";
+        auto r=f.rect;
+        windows(encoded,{L"",r.w,r.h},patch);
+        require(patch.pixels.w==r.w && patch.pixels.h==r.h);
+        for (int y=0;y<r.h;++y) {
+            auto* dst=a.canvas.data.data()+(y+r.y)*a.w+r.x;
+            auto* src=patch.pixels.data.data()+y*r.w;
+            for (int x=0;x<r.w;++x) {
+                uint32_t p=src[x],q=dst[x];
+                unsigned remain=255-(p>>24);
+                if (!f.over || !remain) dst[x]=p;
+                else if (remain!=255) {
+                    for (int shift=0;shift<32;shift+=8)
+                        p+=((((q>>shift)&255)*remain+127)/255)<<shift;
+                    dst[x]=p;
+                }
+            }
+        }
+        im.duration=f.delay;
+        im.pixels=a.canvas;
+    }
+
+    void cursorFrame(Animation& a,Image& im) {
+        const auto& table=a.container;
+        const auto& f=table.frames.at(table.sequence.at(a.index));
+        Animation encoded;
+        encoded.bytes=largestIcon(f.pieces[0]);
+        Image frame;
+        frame.format=L"ICO";
+        windows(encoded,{L"",256,256},frame);
+        dimensions(frame.width,frame.height,maxAnimationPixels);
+        require(frame.width<=256 && frame.height<=256 &&
+                (!a.w || (frame.width==a.w && frame.height==a.h)));
+        im.width=a.w=frame.width;
+        im.height=a.h=frame.height;
+        im.region=frame.region;
+        im.duration=table.rates.at(a.index);
+        im.pixels=std::move(frame.pixels);
+    }
+
+    void motionJpegFrame(Animation& a,Image& im) {
+        auto data=a.container.frames.at(a.index).pieces.at(0);
+        Animation encoded;
+        encoded.bytes.assign(data.begin(),data.end());
+        Image frame;
+        frame.format=L"JPEG";
+        windows(encoded,{L"",100000,100000},frame,true);
+        require(!a.w || (frame.width==a.w && frame.height==a.h && frame.orientation==a.orientation));
+        im.width=a.w=frame.width;
+        im.height=a.h=frame.height;
+        im.orientation=a.orientation=frame.orientation;
+        im.pixels=std::move(frame.pixels);
+        im.region=frame.region;
+        im.duration=40; // Raw JPEG streams have no time base. Use 25 frames/s.
+    }
+
     void advance(Animation& a, Image& im) {
+        if (a.reader) {
+            codec::Frame f;
+            checked(codecs().next(a.reader,&f));
+            fromCodec(a,f,{},im);
+            return;
+        }
         if (a.index==a.count) {
             a.index=0;
             ++a.play;
@@ -353,6 +562,12 @@ struct Decoder::Impl {
             im.pixels.resize(a.w,a.h);
             std::memcpy(im.pixels.data.data(),frame,im.pixels.data.size()*4);
             a.color.apply(im.pixels);
+        } else if (a.container.jpeg) {
+            motionJpegFrame(a,im);
+        } else if (!a.container.sequence.empty()) {
+            cursorFrame(a,im);
+        } else if (!a.container.frames.empty()) {
+            pngFrame(a,im);
         } else {
             gifFrame(a,im);
         }
@@ -368,7 +583,7 @@ struct Decoder::Impl {
         require(WebPGetFeatures(data,length,&config.input)==VP8_STATUS_OK);
         im.width=config.input.width;
         im.height=config.input.height;
-        dimensions(im.width,im.height,64000000);
+        dimensions(im.width,im.height,maxStillPixels);
         WebPData file{data,length};
         std::unique_ptr<WebPDemuxer,decltype(&WebPDemuxDelete)> demux(WebPDemux(&file),WebPDemuxDelete);
         require(bool(demux));
@@ -382,8 +597,8 @@ struct Decoder::Impl {
             WebPDemuxReleaseChunkIterator(&chunk);
         }
         if (config.input.has_animation) {
-            dimensions(im.width,im.height,6000000);
-            require(length<=48*MiB,Error::tooLarge);
+            dimensions(im.width,im.height,maxAnimationPixels);
+            require(length<=maxAnimationBytes,Error::tooLarge);
             WebPAnimDecoderOptions options;
             require(WebPAnimDecoderOptionsInit(&options)!=0);
             options.color_mode=MODE_BGRA;
@@ -418,9 +633,8 @@ struct Decoder::Impl {
         a.color.apply(im.pixels);
     }
 
-    void windows(Animation& a, const Request& req, Image& im) {
-        if (!factory) check(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,
-                                            IID_PPV_ARGS(factory.GetAddressOf())));
+    void windows(Animation& a, const Request& req, Image& im, bool moving=false) {
+        createFactory();
         check(factory->CreateStream(&a.stream));
         check(a.stream->InitializeFromMemory(a.bytes.data(),DWORD(a.bytes.size())));
         bool heif=im.format==L"HEIC" || im.format==L"AVIF";
@@ -431,8 +645,11 @@ struct Decoder::Impl {
             check(a.wic->GetContainerFormat(&guid));
             require(guid==GUID_ContainerFormatHeif,Error::unsupported);
         } else {
-            auto& clsid = im.format==L"JPEG" ? CLSID_WICJpegDecoder :
-                          im.format==L"PNG" ? CLSID_WICPngDecoder :
+            auto& clsid = im.format==L"JPEG" || im.format==L"MPO" || im.format==L"Embedded JPEG preview" ? CLSID_WICJpegDecoder :
+                          im.format==L"PNG" || starts(a.bytes,"\x89PNG",4) ? CLSID_WICPngDecoder :
+                          im.format==L"TIFF" ? CLSID_WICTiffDecoder :
+                          im.format==L"ICO" || im.format==L"CUR" ? CLSID_WICIcoDecoder :
+                          im.format==L"JPEG XR" ? CLSID_WICWmpDecoder :
                           im.format==L"BMP" ? CLSID_WICBmpDecoder : CLSID_WICGifDecoder;
             check(CoCreateInstance(clsid,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(a.wic.GetAddressOf())));
             check(a.wic->Initialize(a.stream.Get(),WICDecodeMetadataCacheOnDemand));
@@ -440,8 +657,8 @@ struct Decoder::Impl {
         if (im.format==L"GIF") {
             require(a.bytes.size()>=13);
             a.w=a.bytes[6]|(a.bytes[7]<<8); a.h=a.bytes[8]|(a.bytes[9]<<8);
-            dimensions(a.w,a.h,6000000);
-            require(a.bytes.size()<=48*MiB,Error::tooLarge);
+            dimensions(a.w,a.h,maxAnimationPixels);
+            require(a.bytes.size()<=maxAnimationBytes,Error::tooLarge);
             UINT count=0;
             check(a.wic->GetFrameCount(&count));
             require(count>0 && count<=100000,Error::tooLarge);
@@ -455,7 +672,7 @@ struct Decoder::Impl {
         require(SUCCEEDED(hr),heif?Error::codec:Error::damaged);
         UINT w,h;
         check(frame->GetSize(&w,&h));
-        dimensions(w,h,im.format==L"JPEG" ? 200000000 : 64000000);
+        dimensions(w,h,moving ? maxAnimationPixels : im.format==L"JPEG" ? maxJpegPixels : maxStillPixels);
         im.width=int(w); im.height=int(h);
         if (im.format==L"PNG") im.orientation=pngOrientation(a.bytes);
         else {
@@ -473,14 +690,71 @@ struct Decoder::Impl {
 
     void load(const Request& req, Image& im) {
         im.format=formatFor(req.path);
-        require(!im.format.empty(),Error::unsupported);
         auto a=std::make_unique<Animation>();
         a->bytes=readFile(req.path,im);
-        if (auto detected=headerFormat(a->bytes)) im.format=detected;
+        if (auto detected=headerFormat(a->bytes,im.format)) im.format=detected;
+        require(!im.format.empty(),Error::unsupported);
         if (req.jpegOnly) require(im.format==L"JPEG",Error::unsupported);
         if (im.format==L"WebP") webp(*a,req,im);
-        else windows(*a,req,im);
+        else if (im.format==L"PNG" && a->container.parsePng(a->bytes)) {
+            im.format=L"APNG";
+            a->w=a->container.width;
+            a->h=a->container.height;
+            a->count=int(a->container.frames.size());
+            a->plays=a->container.plays;
+            a->orientation=pngOrientation(a->bytes);
+            advance(*a,im);
+        } else if (im.format==L"ANI") {
+            a->container.parseAni(a->bytes);
+            a->count=int(a->container.sequence.size());
+            advance(*a,im);
+        } else if (im.format==L"Motion JPEG") {
+            a->container.parseMjpeg(a->bytes);
+            a->count=int(a->container.frames.size());
+            advance(*a,im);
+        } else if (im.format==L"Krita" || im.format==L"OpenRaster") {
+            a->bytes=mergedPng(a->bytes);
+            windows(*a,req,im);
+        } else if (im.format==L"Embedded JPEG preview") {
+            a->bytes=embeddedJpeg(a->bytes);
+            windows(*a,req,im);
+        } else if (im.format==L"JPEG" || im.format==L"MPO" || im.format==L"PNG" || im.format==L"GIF" ||
+                   im.format==L"TIFF" || im.format==L"JPEG XR" || im.format==L"BMP" ||
+                   im.format==L"ICO" || im.format==L"CUR" || im.format==L"ICNS") {
+            if (im.format==L"BMP" && !starts(a->bytes,"BM",2)) a->bytes=wrapDib(a->bytes);
+            if (im.format==L"ICO" || im.format==L"CUR") a->bytes=largestIcon(a->bytes);
+            if (im.format==L"ICNS") a->bytes=macIcon(a->bytes);
+            windows(*a,req,im);
+        } else {
+            try { extended(*a,req,im); }
+            catch (Error e) {
+                if (im.format==L"Camera RAW" && !a->reader && (e==Error::damaged || e==Error::unsupported)) {
+                    a->bytes=embeddedJpeg(a->bytes);
+                    im.format=L"Embedded JPEG preview";
+                    windows(*a,req,im);
+                    return;
+                }
+                // If someone copied just the EXE, preserve installed WIC support.
+                if (e!=Error::codec || (im.format!=L"HEIC" && im.format!=L"AVIF")) throw;
+                windows(*a,req,im);
+            }
+        }
         if (im.duration) active=std::move(a);
+        else if (a->count==1) {
+            // A single-frame file still needs the normal still-image contract
+            // for detail tiles, clipboard strips, resize and fit requests.
+            auto full=std::move(im.pixels);
+            plan(im,req);
+            if (!req.crop.w && im.pixels.w==full.w && im.pixels.h==full.h) {
+                im.pixels=std::move(full);
+            } else {
+                createFactory();
+                ComPtr<IWICBitmap> bitmap;
+                check(factory->CreateBitmapFromMemory(full.w,full.h,GUID_WICPixelFormat32bppPBGRA,full.w*4,
+                    UINT(full.data.size()*4),reinterpret_cast<BYTE*>(full.data.data()),&bitmap));
+                convert(factory.Get(),bitmap.Get(),im.pixels,im.region,false,req.crop.w>0);
+            }
+        }
     }
 };
 

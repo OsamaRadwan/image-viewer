@@ -2,6 +2,9 @@
 // No input is injected into the desktop. Timings end at the GDI memory DC,
 // not at physical display scanout.
 #include "app.hpp"
+#include "formats.hpp"
+#include "animations.hpp"
+#include <fstream>
 #include <psapi.h>
 #include <chrono>
 #include <cstdio>
@@ -151,8 +154,78 @@ struct Bench {
         SetWindowPos(app.hwnd,nullptr,0,0,1920,1080,SWP_NOZORDER|SWP_NOACTIVATE);
         app.appearance();
     }
+    void formatCoverage() {
+        bool previousReduced=app.reduced;
+        app.reduced=true;
+        size_t expected=0;
+        for (auto type:fileTypes) forEachExtension(type,[&](std::wstring_view ext) {
+            if (type.group!=L"Camera images" || ext==L"dng") ++expected;
+        });
+        file(L"formats\\sample.jpg");
+        waitList();
+        EXPECT(app.listing.names.size()==expected);
+        app.step(-10000);
+        for (size_t i=0;i<app.listing.names.size();++i) {
+            if (i) app.step(1);
+            waitImage();
+            if (!app.ready()) printf("Opening %ls failed with %d\n",filename(app.path).c_str(),int(app.image.error));
+            EXPECT(app.ready() && filename(app.path)==app.listing.names[i]);
+            EXPECT(app.view.fitted && !app.surface.data.empty() && !app.playing);
+            EXPECT(IsWindowEnabled(app.button(copyImage)) && app.canRecycle());
+        }
+        printf("Browsed and rendered %zu formats in a hidden viewer window\n",app.listing.names.size());
+        for (auto name:animations) {
+            file(wstring(L"format-cases\\")+name);
+            EXPECT(app.animated() && !app.playing && IsWindowEnabled(app.button(play)));
+            if (!app.animated()) continue;
+            auto first=app.image.pixels.data.front();
+            app.command(play);
+            pump([&]{return !app.ready() || app.image.pixels.data.front()!=first;});
+            EXPECT(app.ready() && app.playing);
+            if (!app.ready()) continue;
+            paint();
+            app.command(play);
+            auto paused=app.image.pixels.data.front();
+            settle(180);
+            EXPECT(!app.playing && app.ready() && app.image.pixels.data.front()==paused);
+            app.command(play);
+            pump([&]{return !app.ready() || app.image.pixels.data.front()!=paused;});
+            EXPECT(app.ready() && !app.surface.data.empty());
+            printf("Play, pause and resume %ls\n",name);
+        }
+        for (auto name:{L"format-cases\\ultra.png",L"format-cases\\ultra.webp"}) {
+            file(name);
+            EXPECT(app.animated() && app.view.fitted && app.image.width==3840 && app.image.height==2160);
+            app.command(play);
+            pump([&]{return !app.playing;});
+            paint();
+            EXPECT(app.ready() && app.image.last && app.image.pixels.data.back()==0xff0000ff);
+        }
+        app.reduced=previousReduced;
+    }
+    void cameras() {
+        std::wifstream manifest(".build/camera-matrix.txt");
+        wstring suffix;
+        int id,w,h,preview,loaded=0;
+        while (manifest>>suffix>>id>>w>>h>>preview) {
+            wstring name=std::to_wstring(id)+L"."+suffix;
+            app.open(root+L"..\\camera-originals\\"+name);
+            pump([&]{return !app.loading;},90000);
+            paint();
+            // The viewer starts folder enumeration after the first paint.
+            waitList();
+            EXPECT(app.ready() && !app.animated() && !app.surface.data.empty());
+            EXPECT(app.image.width==w && app.image.height==h);
+            EXPECT(app.image.format==(preview?L"Embedded JPEG preview":L"Camera RAW"));
+            EXPECT(IsWindowEnabled(app.button(copyImage)) && app.canRecycle());
+            printf("Rendered %ls in the viewer at %d x %d\n",name.c_str(),app.surface.w,app.surface.h);
+            ++loaded;
+        }
+        EXPECT(manifest.eof() && loaded>0);
+    }
     void functional() {
-        file(L"sequence\\Photo1.png"); waitList();
+        formatCoverage();
+        file(L"browse\\Photo1.png"); waitList();
         EXPECT(!IsWindowEnabled(app.button(previous)) && IsWindowEnabled(app.button(next)));
         app.step(1); waitImage();
         EXPECT(filename(app.path)==L"Photo2.png" && app.ready());
@@ -201,7 +274,7 @@ struct Bench {
         app.command(trash); waitImage();
         EXPECT(deletePrompts==4 && recycleAttempts==2 && !App::skipsDeletePrompt());
         EXPECT(app.listing.index==originalIndex && filename(app.path)==L"Photo3.jpg" && app.failed());
-        file(L"sequence\\Photo2.png"); waitList();
+        file(L"browse\\Photo2.png"); waitList();
         checkSkip=TRUE;
         app.command(trash); waitImage();
         EXPECT(deletePrompts==5 && recycleAttempts==3 && App::skipsDeletePrompt());
@@ -219,7 +292,7 @@ struct Bench {
         app.setMenu(false);
         dialogChoice=IDCANCEL;
         checkSkip=FALSE;
-        file(L"sequence\\Photo2.png"); waitList();
+        file(L"browse\\Photo2.png"); waitList();
         app.command(trash);
         EXPECT(deletePrompts==6 && recycleAttempts==4 && invalidPrompts==0 && app.ready());
         printf("Delete key and toolbar, default confirmation, checkbox, cancel, suppression and reset passed\n");
@@ -256,16 +329,16 @@ struct Bench {
         file(L"once.gif");
         pump([&]{return !app.playing;});
         EXPECT(app.image.last && (app.image.pixels.data[0]&0xffffff)==255);
-        auto path=root+L"sequence\\Photo1.png";
+        auto path=root+L"browse\\Photo1.png";
         auto name=path+L".rename-test";
-        file(L"sequence\\Photo1.png");
+        file(L"browse\\Photo1.png");
         app.command(rotate);
         EXPECT(app.view.imageW()==100 && app.view.imageH()==160);
         if (MoveFileW(path.c_str(),name.c_str())) {
             paint();
             EXPECT(app.ready() && MoveFileW(name.c_str(),path.c_str()));
         } else EXPECT(false);
-        file(L"sequence\\Photo1.png");
+        file(L"browse\\Photo1.png");
         EXPECT(app.view.imageW()==160 && app.view.imageH()==100);
         file(L"portrait.webp");
         EXPECT(app.view.imageW()==100 && app.view.imageH()==160);
@@ -394,6 +467,7 @@ int wmain(int argc,wchar_t** argv) {
     {
         Bench test(argc==3 ? argv[2] : nullptr);
         if (clipboard) failures+=testClipboard(test.app,test.root);
+        else if (argc==2 && !wcscmp(argv[1],L"cameras")) test.cameras();
         else if (argc==2 && !wcscmp(argv[1],L"perf")) test.performance();
         else if (argc==2 && !wcscmp(argv[1],L"quick")) test.performance(true);
         else if (argc==2 && !wcscmp(argv[1],L"stress")) test.stress();

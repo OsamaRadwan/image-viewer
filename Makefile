@@ -14,11 +14,35 @@ CODECS := $(wildcard $(W)/dec/*.c $(W)/demux/*.c $(C)/src/cms*.c) \
           $(addprefix $(W)/dsp/,$(addsuffix .c,$(DSP) $(addsuffix _sse2,$(SSE)))) \
           $(addprefix $(W)/utils/,$(addsuffix .c,$(UTIL)))
 OBJECTS := $(CODECS:.c=.o)
-APP := $(B)/main.o $(B)/ui.o $(B)/clipboard.o $(B)/delete_dialog.o $(B)/delete_action.o $(B)/recycle.o $(B)/prefetch.o $(B)/view.o $(B)/decode.o $(B)/workers.o $(B)/resource.o
+IMAGE := $(B)/decode.o $(B)/containers.o $(B)/view.o $(B)/workers.o $(B)/miniz.o
+$(B)/containers.o: CPPFLAGS += -I$(B)/tinyexr-src/deps/miniz
+APP := $(B)/main.o $(B)/ui.o $(B)/clipboard.o $(B)/delete_dialog.o $(B)/delete_action.o $(B)/recycle.o $(B)/prefetch.o $(IMAGE) $(B)/resource.o
+TVG := $(B)/thorvg-src
+TVGDIRS := $(addprefix $(TVG)/src/,common renderer renderer/cpu_engine loaders/lottie loaders/raw)
+TVGFILES := $(foreach dir,$(TVGDIRS),$(wildcard $(dir)/*.cpp))
+TVGFLAGS := -DTVG_STATIC -I$(TVG) -I$(TVG)/inc $(addprefix -I,$(TVGDIRS))
+READERS := $(addprefix $(B)/reader-,module.o modern.o artwork.o raster.o exr.o mng.o lottie.o) $(B)/miniz.o
+READERFLAGS := -I$(B)/heif235-src/libheif/api -I$(B)/jxl-bundle/x64-windows/include \
+               -I$(B)/magick-src -I$(B)/raw-src -I$(B)/resvg-msys/ucrt64/include \
+               -I$(B)/tinyexr-src -I$(B)/tinyexr-src/deps/miniz \
+               -I$(B)/mng-msys/ucrt64/include -I$(B)/zlib-msys/ucrt64/include -I$(B)/libjpeg-msys/ucrt64/include
+IMPORTS := $(addprefix $(B)/imports/,libMagickCore-7.Q16HDRI.a libraw_r.a libjxl.a heif.a) \
+           $(B)/resvg-msys/ucrt64/lib/libresvg.dll.a $(B)/mng-msys/ucrt64/lib/libmng.dll.a
 
 .PHONY: all test
 OUTPUT ?= $(B)/ImageViewer.exe
-all: $(OUTPUT)
+all: $(OUTPUT) $(B)/codecs/ViewerFormats.dll
+$(B)/codecs/ViewerFormats.dll: $(READERS) $(IMPORTS) $(B)/thorvg.a
+	$(CXX) -shared $(LDFLAGS) $^ -lxmllite -lshlwapi -lole32 -luuid -o $@
+$(B)/thorvg.a: $(TVGFILES:.cpp=.o)
+	$(AR) rcs $@ $^
+$(TVG)/%.o: $(TVG)/%.cpp $(TVG)/config.h
+	$(CXX) $(COMMON) -std=c++17 -DNOMINMAX -DNDEBUG $(TVGFLAGS) -c $< -o $@
+$(B)/reader-lottie.o: CPPFLAGS += -DTVG_STATIC -DNDEBUG -isystem $(TVG) -isystem $(TVG)/inc -isystem $(TVG)/src/common -isystem $(TVG)/src/loaders/lottie
+$(B)/reader-%.o: src/codecs/%.cpp
+	$(CXX) $(CPPFLAGS) $(READERFLAGS) $(CXXFLAGS) -c $< -o $@
+$(B)/miniz.o: $(B)/tinyexr-src/deps/miniz/miniz.c
+	$(CC) $(CFLAGS) -c $< -o $@
 $(OUTPUT): $(APP) $(B)/codecs.a
 	$(CXX) -municode -mwindows $(LDFLAGS) $^ $(LIBS) -o $@
 $(B)/codecs.a: $(OBJECTS)
@@ -29,7 +53,13 @@ $(B)/resource.o: assets/viewer.rc assets/app.manifest assets/viewer.ico assets/d
 	windres -I assets -i $< -o $@
 $(B)/tests.o: tests/tests.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
-$(B)/tests.exe: $(B)/tests.o $(B)/decode.o $(B)/view.o $(B)/workers.o $(B)/codecs.a
+$(B)/tests.exe: $(B)/tests.o $(IMAGE) $(B)/codecs.a
+	$(CXX) -municode $(LDFLAGS) $^ $(LIBS) -o $@
+$(B)/encode-jxr.exe: tests/encode_jxr.cpp
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) $< -lwindowscodecs -lole32 -luuid -o $@
+$(B)/formats.o: tests/formats.cpp
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+$(B)/formats.exe: $(B)/formats.o $(IMAGE) $(B)/codecs.a
 	$(CXX) -municode $(LDFLAGS) $^ $(LIBS) -o $@
 test: $(B)/tests.exe
 	.build/tests.exe
@@ -52,7 +82,7 @@ integration: $(B)/integration.exe
 
 $(B)/test-recycle.o: tests/recycle.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
-$(B)/test-recycle.exe: $(B)/test-recycle.o $(B)/recycle.o $(B)/decode.o $(B)/view.o $(B)/codecs.a
+$(B)/test-recycle.exe: $(B)/test-recycle.o $(B)/recycle.o $(IMAGE) $(B)/codecs.a
 	$(CXX) -municode $(LDFLAGS) $^ $(LIBS) -o $@
 .PHONY: test-recycle
 test-recycle: $(B)/test-recycle.exe

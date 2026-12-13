@@ -114,7 +114,7 @@ void tests() {
     if (GetFileAttributesW((base+L"sample.avif").c_str())!=INVALID_FILE_ATTRIBUTES) {
         auto avif=codec.open({base+L"sample.avif",1920,1080});
         printf("AVIF decoder: %s\n",avif.error==Error::none ? "available" : "unavailable");
-        CHECK((avif.error==Error::none && avif.width==160 && avif.height==100) || avif.error==Error::codec);
+        CHECK(avif.error==Error::none && avif.width==160 && avif.height==100);
         auto disguised=codec.open({base+L"mixed\\Photo8.jpg",1920,1080});
         CHECK(disguised.format==L"AVIF" && disguised.error==avif.error && disguised.pixels.data==avif.pixels.data);
     }
@@ -147,14 +147,14 @@ void tests() {
     CHECK(codec.open({base+L"damaged.jpg",300,200}).error==Error::damaged);
     CHECK(codec.open({base+L"empty.png",300,200}).error==Error::damaged);
     CHECK(codec.open({base+L"missing.png",300,200}).error==Error::missing);
-    CHECK(codec.open({base+L"file.tiff",300,200}).error==Error::unsupported);
+    CHECK(codec.open({base+L"file.tiff",300,200}).error==Error::missing);
     CHECK(!localPath(L"\\\\server\\share\\remote.png"));
-    CHECK(!supported(L"vector.svg") && !supported(L"image.cr2"));
+    CHECK(supported(L"vector.svg") && supported(L"photo.TIFF") && !supported(L"notes.txt"));
     atomic<uint64_t> n=1;
-    auto list=scan(base+L"sequence\\Photo2.png",n,1);
+    auto list=scan(base+L"browse\\Photo2.png",n,1);
     CHECK(list.names.size()==4 && list.index==1);
     CHECK(list.names.size()==4 && list.names.back()==L"Photo10.png");
-    CHECK(scan(base+L"sequence\\Photo2.png",n,0).names.empty());
+    CHECK(scan(base+L"browse\\Photo2.png",n,0).names.empty());
 
     view.viewport(1920,1000);
     view.reset(4000,3000,1);

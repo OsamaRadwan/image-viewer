@@ -45,6 +45,13 @@ try {
         [IO.File]::WriteAllBytes("$build\setup-logo-$size.png",$icon[$start..($start+$length-1)])
     }
 
+    $extensions = & "$root\installer\formats.ps1"
+    & "$PSScriptRoot\runtime.ps1" | ForEach-Object {
+        if (!(Test-Path -LiteralPath "$dist\codecs\$_" -PathType Leaf)) {throw "Missing reader file $_"}
+        'Source: "dist\codecs\' + $_ + '"; DestDir: "{app}\codecs"; Flags: ignoreversion'
+    } | Set-Content -LiteralPath "$build\viewer-files.iss" -Encoding ascii
+    ('#dim Extensions[' + $extensions.Count + '] {"' + ($extensions -join '", "') + '"}') |
+        Set-Content -LiteralPath "$build\viewer-formats.iss" -Encoding ascii
     $output = "$root\ImageViewer-$version-Setup-x64.exe"
     & $iscc '/Q' "/O$root" "$PSScriptRoot\ImageViewer.iss"
     if ($LASTEXITCODE -or !(Test-Path -LiteralPath $output)) { throw 'Setup compilation failed.' }

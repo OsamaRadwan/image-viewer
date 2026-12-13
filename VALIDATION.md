@@ -1,6 +1,32 @@
-# Image Viewer 1.0.6 validation
+# Image Viewer 1.1.0 validation
 
-**Status**  Local preview for Windows 11 x64. Automated functional checks passed. Release acceptance is still open. Warm launch exceeded the proposed limit, and rapid navigation varied across runs.
+**Windows 11 x64, 14 December 2026.** See the [individual extension and playback results](FORMAT_TESTS.md) for coverage, limitations and SHA-256 hashes. See [reproduction instructions](tests/README.md) for the commands and sample sources.
+
+## Version 1.1.0 images and playback
+
+- All 100 registered filename extensions passed decoding and rendering checks. The suite used 73 generated cases and 27 hash-verified camera originals. Of those originals, 25 used RAW development and two used embedded JPEG previews. The generated DNG tested RAW colors with known source values.
+- Playback tests covered 15 cases with nine successive frames each, checking timing, colors, loop boundaries and replay. APNG tests covered both the default image and a separate poster, transparent replacement, source-over blending and both disposal modes. 3840 × 2160 APNG and WebP passed final-frame and restart checks.
+- An off-screen Windows viewer window exercised folder browsing, rendering, reduced motion, Play, Pause and Resume. A private clipboard verified the frame selected by Ctrl+C. Delete confirmation, suppression, cancellation and reset passed. The separate native popup test passed six cases at 96, 144 and 192 DPI.
+- The supplied picture with a .jpg filename and PNG content matched all 40,000 independently decoded pixels. Its hash was unchanged. The project and packages exclude personal pictures and the downloaded camera files.
+- A clean source build passed the generated cases. A test for each of the 100 extensions rejected an incomplete file after a running animation. Additional checks covered invalid checksums, broken archives, malformed frame tables, oversized canvases and blocked external SVG links.
+
+## Version 1.1.0 measurements
+
+The full benchmark ran during a separate clean compilation. Measurements end at the off-screen Windows rendering surface. They do not measure physical display latency.
+
+| Check | Local result |
+| --- | ---: |
+| 30 warm launches, median and p95 | 70.78 ms and 88.52 ms |
+| Idle CPU and reads over 60 seconds | 0 ms and 0 reads |
+| Immediate navigation p95 | 240.69 ms |
+| Mixed navigation with 350 ms dwell, p95 | 92.65 ms |
+| Zoom and pan p95 | 29.70 ms and 25.39 ms |
+| 10,000 entries, first picture and completed sort | 80.04 ms and 127.37 ms |
+| Private memory growth after 1,000 pictures | 0.33 MiB |
+
+During the full run, immediate navigation exceeded the 100 ms target. After compilation finished, a second set of 30 trials measured **45.43 ms** for immediate navigation and **91.92 ms** with 350 ms between actions at p95. Zoom and pan measured 6.45 ms and 6.72 ms. These are local results. The original hardware, cold-start and accessibility acceptance checks remain separate.
+
+The installer and portable ZIP both passed the full 100-extension suite with their packaged readers. The ZIP was checked with only the Windows system directories on PATH. The installer tests verified file hashes, repair, launch, uninstall, preservation of a separate test file and 100 optional associations in an isolated registry location. The package is unsigned and no test installation remains. Results below this section are historical.
 
 ## Version 1.0.6 Windows installer
 
@@ -82,6 +108,6 @@ Private commit comes from the process memory counters. The zoom peak is sampled 
 
 1. Repeat on the specified four-core, 8 GB laptop. Time five genuine reboot launches and record the slowest. Capture complete visible frames for 30 warm launches, navigation, zoom and pan trials. Address any remaining timing misses.
 2. Collect continuous process-private and GPU memory traces, including the large JPEG test. Verify network and disk activity with an independent trace. The app has no network client or background service.
-3. Check the installed and missing HEIC and AVIF codec cases on clean Windows systems. Test full keyboard operation, pointer gestures, real display scaling, contrast themes and a screen reader. Include Arabic and English filenames and physical 1:1 pixel mapping.
+3. Check the bundled readers on a second clean Windows system. Test full keyboard operation, pointer gestures, real display scaling, contrast themes and a screen reader. Include Arabic and English filenames and physical 1:1 pixel mapping.
 4. Conduct the separate ten-person, first-use study, including at least three people who rarely use shortcuts. Record completion of each task independently. The original brief requires nine successes per task within its time limit.
 

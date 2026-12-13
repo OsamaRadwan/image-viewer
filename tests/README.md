@@ -1,0 +1,42 @@
+# Testing Image Viewer
+
+Run these commands from the project root in PowerShell 7 on Windows 11 x64. Test builds use Python 3.12 and install Pillow 13.0.0 inside **.build/packages**.
+
+| Command | What runs |
+| --- | --- |
+| **.\build.ps1 -Test** | Codec, pixel, folder, native window, animation, Delete dialog behavior and clipboard tests for the generated samples |
+| **.\build.ps1 -CameraTest** | All of the above plus hash-verified camera files and rendering in the viewer |
+| **.\build.ps1 -Setup -CameraTest** | Full tests, portable ZIP validation, installer, repair, launch, associations and removal |
+| **.\build.ps1 -Benchmark** | Regular tests, 30 timed launches, a 60-second idle measurement and a directory stress test |
+
+## Coverage
+
+[The format list](../src/formats.hpp) supplies every test extension. The main checks open the files through the production decoder. A second pass runs the app with its real workers, playback timer, controls and off-screen Windows drawing surface. The copy tests use a private in-memory clipboard to preserve the user's clipboard. The Delete tests simulate the shell action.
+
+- **format_fixtures.py** creates quadrants, monochrome pictures, transparency, timed frames, compositing patches and malformed inputs. **encode_jxr.cpp** uses Windows Imaging Component to encode the JPEG XR variants.
+- **formats.cpp** verifies dimensions, file identification, colors, fit, crops, frame order, durations, loop boundaries and recovery. Every registered extension has a malformed-file test. Animation cases include an embedded JPEG thumbnail, APNG disposal, a separate PNG poster and 3840 × 2160 APNG and WebP.
+- **integration.cpp** browses every generated extension, renders each camera sample on the optional run and tests Play, Pause, Resume and reduced motion. **clipboard.cpp** compares each copied animation frame to the one on screen.
+- **camera-samples.json** identifies 27 CC0 originals from [raw.pixls.us](https://raw.pixls.us/). **cameras.py** caches about 350 MiB under **.build/camera-originals** and verifies SHA-256 before and after testing. The extension, original dimensions and preview status must match the manifest. The generated DNG test runs without this download.
+- **portable.ps1** extracts the ZIP and reruns the decoder tests with only system directories on PATH. **installer.ps1** compares every installed runtime file against the build, reruns the decoder checks with the installed readers and tests file associations in an isolated registry location. If an existing installation is detected, the test preserves it and exercises only the isolated package.
+
+## Repeating individual checks
+
+After a full build, use **.\.build\formats.exe --cameras** or **.\.build\integration.exe cameras**. Without the optional camera files, use **.\.build\formats.exe**. Run **.\.build\integration.exe clipboard** for copy behavior. The browser uses the generated **.build/fixtures/formats** directory. If modifying the registry, keep the fixture generator, reference files and camera manifest in sync.
+
+## Regenerating the four binary references
+
+The tiny files in [reference](reference) contain generated color blocks. They keep the standard tests independent of additional encoders. The viewer ships with readers only. The following is optional and is needed only to recreate those files.
+
+After **.\build.ps1 -Test**, run the following in the project root with 64-bit Python 3.12. The build has already unpacked **cjxl.exe** from libjxl 0.13.0.
+
+~~~powershell
+$wheel = '.build\pillow_heif-1.9.0-cp312-cp312-win_amd64.whl'
+$url = 'https://files.pythonhosted.org/packages/29/2b/fbe5feca1819436ee8bba7ab5cc3418e391150ac730c00d4dc02fd3e49e6/pillow_heif-1.9.0-cp312-cp312-win_amd64.whl'
+curl.exe -fsSL --proto '=https' --proto-redir '=https' -o $wheel $url
+if ($LASTEXITCODE -or (Get-FileHash $wheel).Hash -ne 'a5386db4c006163f8b8b1196de9ff0ee7665745cd2c4e195ae23b5b003513f5d') {
+    throw 'Unexpected HEIF encoder package'
+}
+python -m zipfile -e $wheel .build/heif-bundle
+python tests/references.py
+.\build.ps1 -Test
+~~~

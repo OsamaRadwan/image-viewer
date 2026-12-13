@@ -68,7 +68,7 @@ void setText(HWND control,const wstring& text) {
 wstring errorText(const Image& image) {
     switch (image.error) {
         case Error::missing: return L"The file is no longer available here.";
-        case Error::codec: return L"This PC can’t open "+image.format+L" images yet.";
+        case Error::codec: return L"The "+image.format+L" reader is unavailable. Reinstall Image Viewer or extract the entire ZIP.";
         case Error::tooLarge: return L"This picture is too large to open safely.";
         case Error::unsupported: return L"This file type isn’t supported.";
         case Error::changed: return L"The picture changed on disk. Open it again.";

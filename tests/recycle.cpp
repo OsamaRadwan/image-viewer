@@ -8,7 +8,7 @@ int wmain() {
     int result=1;
     {
         wchar_t directory[32768]{};
-        GetFullPathNameW(L".build\\fixtures\\sequence\\",32768,directory,nullptr);
+        GetFullPathNameW(L".build\\fixtures\\browse\\",32768,directory,nullptr);
         auto base=std::wstring(directory);
         auto copy=base+L"Viewer disposable test "+std::to_wstring(GetCurrentProcessId())+L".png";
         if (!CopyFileW((base+L"Photo1.png").c_str(),copy.c_str(),TRUE)) return 2;

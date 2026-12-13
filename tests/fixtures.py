@@ -71,13 +71,13 @@ sample.save(out/'single.gif')
 (out/'empty.png').write_bytes(b'')
 (out/'offline.heic').write_bytes(b'\x00\x00\x00\x18ftypheic')
 (out/'offline.avif').write_bytes(b'\x00\x00\x00\x18ftypavif')
-seq=out/'sequence'
+seq=out/'browse'
 seq.mkdir(exist_ok=True)
 for name in ['Photo1','Photo2','Photo10']:
     sample.save(seq / (name+'.png'))
 (seq/'Photo3.jpg').write_bytes(b'invalid')
-(seq/'unrelated.tiff').write_bytes(b'')
-(seq/'vector.svg').write_bytes(b'')
+(seq/'unrelated.txt').write_bytes(b'')
+(seq/'vector.dat').write_bytes(b'')
 (seq/'sub').mkdir(exist_ok=True)
 sample.save(seq/'sub'/'Photo4.png')
 # Exercise mislabeled downloads using only the generated pictures.
