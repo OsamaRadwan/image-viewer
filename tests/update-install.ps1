@@ -19,8 +19,7 @@ function Get-ViewerRegistration {
 $before = Get-ViewerRegistration
 $files = @('ImageViewer.exe','ThirdPartyNotices.txt')
 $files += (& "$root\installer\runtime.ps1" | ForEach-Object { "codecs\$_" })
-$previous = "$root\ImageViewer-1.1.0-win-x64.zip"
-if (!(Test-Path -LiteralPath $previous)) { $previous = "$root\ImageViewer-$version-win-x64.zip" }
+$previous = Join-Path $PSScriptRoot 'reference\ImageViewer-1.1.0-win-x64.zip'
 $oldTemp = $env:TEMP
 $oldTmp = $env:TMP
 try {

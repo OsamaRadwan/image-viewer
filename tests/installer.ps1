@@ -126,12 +126,10 @@ function Test-ViewerInstaller([string]$Setup, [string]$AppId, [bool]$ShellTest) 
             }
             if ($ShellTest -and $step -eq 'repair') {
                 Set-Content -LiteralPath "$folder\ThirdPartyNotices.txt" -Value 'Test update' -NoNewline
-                $oldZip = Join-Path $root 'ImageViewer-1.1.0-win-x64.zip'
-                if (Test-Path -LiteralPath $oldZip) {
-                    $old = [IO.Compression.ZipFile]::OpenRead($oldZip)
-                    try { [IO.Compression.ZipFileExtensions]::ExtractToFile($old.GetEntry('ImageViewer.exe'),$viewer,$true) }
-                    finally { $old.Dispose() }
-                }
+                $oldZip = Join-Path $PSScriptRoot 'reference\ImageViewer-1.1.0-win-x64.zip'
+                $old = [IO.Compression.ZipFile]::OpenRead($oldZip)
+                try { [IO.Compression.ZipFileExtensions]::ExtractToFile($old.GetEntry('ImageViewer.exe'),$viewer,$true) }
+                finally { $old.Dispose() }
             }
             if ($step -eq 'update') { Write-Host 'Verified in-place update and preserved installed shell options.' }
         }
