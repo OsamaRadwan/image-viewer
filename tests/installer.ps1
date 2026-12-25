@@ -70,13 +70,69 @@ function Test-ViewerShell([string]$Directory) {
     $associations = Get-Item -LiteralPath "HKCU:\$capabilities\FileAssociations"
     $extensions = & "$root\installer\formats.ps1"
     if ($associations.GetValueNames().Count -ne $extensions.Count) { throw 'Unexpected file association count.' }
+    $exe = "$classes\Applications\ImageViewer.exe"
+    if ((Get-Item -LiteralPath "$exe\shell\open\command").GetValue('') -cne $command) {
+        throw 'The executable registration did not resolve to the installed viewer.'
+    }
+    $supported = Get-Item -LiteralPath "$exe\SupportedTypes"
+    if (Compare-Object $extensions $supported.GetValueNames()) { throw 'SupportedTypes mismatch.' }
+    $verbs = Get-Item -LiteralPath "$classes\SystemFileAssociations"
+    if (Compare-Object $extensions $verbs.GetSubKeyNames()) { throw 'Unexpected Explorer command registration.' }
     foreach ($ext in $extensions) {
         $extension = Get-Item -LiteralPath "$classes\$ext"
         $handlers = Get-Item -LiteralPath "$classes\$ext\OpenWithProgids"
         if ($null -ne $extension.GetValue('') -or $id -notin $handlers.GetValueNames() -or
             $associations.GetValue($ext) -ne $id) { throw "File association mismatch for $ext" }
+        $verbPath = "$classes\SystemFileAssociations\$ext\shell\ImageViewer.Native.Open"
+        $verb = Get-Item -LiteralPath $verbPath
+        if ($verb.GetValue('') -cne 'Open in Image Viewer' -or $verb.GetValue('MultiSelectModel') -ne 'Single' -or
+            $verb.GetValue('Icon') -cne ('"' + $Directory + '\ImageViewer.exe",0') -or
+            (Get-Item -LiteralPath "$verbPath\command").GetValue('') -cne $command) {
+            throw "Explorer command mismatch for $ext"
+        }
     }
-    Write-Host "Start menu, desktop and $($extensions.Count) optional image associations verified in isolation."
+    Write-Host "Verified shortcuts, Open with, SupportedTypes, Default apps and all $($extensions.Count) Explorer commands in isolation."
+}
+
+function Test-ViewerHandlerSelection {
+    # Keep this case entirely inside the private TestShell namespace.
+    $entry = "$installedApps\{01197D99-5F18-4163-B34C-1252D524C493}_is1"
+    $folder = Join-Path $build ("Association test " + [guid]::NewGuid().ToString('N'))
+    if ((Test-Path -LiteralPath $entry) -or (Test-Path -LiteralPath $testRegistry) -or
+        (Test-Path -LiteralPath $folder)) { throw 'Association test location is occupied.' }
+    $alias = "$testRegistry\Classes\Applications\ImageViewer.exe"
+    $key = "$alias\shell\open\command"
+    $uninstall = "$folder\unins000.exe"
+    $argsForSetup = $quiet + @('/DIR="' + $folder + '"','/NOICONS')
+    try {
+        Invoke-ViewerPackage $testSetup ($argsForSetup + '/MERGETASKS="!startmenu,!desktopicon,!openwith"')
+        foreach ($part in @('RegisteredApplications','ImageViewer.Native','Classes\Applications',
+                            'Classes\SystemFileAssociations','Classes\ImageViewer.Native.Picture','Classes\.jpg')) {
+            if (Test-Path -LiteralPath "$testRegistry\$part") { throw "Opt-out created $part" }
+        }
+        $other = '"' + $root + '\dist\ImageViewer.exe" "%1"'
+        New-Item -Path $key -Force | Out-Null
+        Set-Item -LiteralPath $key -Value $other
+        Invoke-ViewerPackage $testSetup ($argsForSetup + '/TASKS="openwith"')
+        if ((Get-Item -LiteralPath $key).GetValue('') -cne $other -or
+            (Test-Path -LiteralPath "$alias\SupportedTypes") -or
+            !(Test-Path -LiteralPath "$testRegistry\Classes\SystemFileAssociations\.png\shell\ImageViewer.Native.Open")) {
+            throw 'Existing handler changed or the independent Explorer command is missing.'
+        }
+        # A previous manual choice whose executable disappeared must still open pictures.
+        Set-Item -LiteralPath $key -Value ('"' + $folder + '\.build\ImageViewer.exe" "%1"')
+        Invoke-ViewerPackage $testSetup ($argsForSetup + '/TASKS="openwith"')
+        if ((Get-Item -LiteralPath $key).GetValue('') -cne ('"' + $folder + '\ImageViewer.exe" "%1"') -or
+            !(Test-Path -LiteralPath "$alias\SupportedTypes")) { throw 'Stale picker registration was not repaired.' }
+    } finally {
+        if ((Test-Path -LiteralPath $uninstall -PathType Leaf) -and
+            (Get-ItemProperty -LiteralPath $entry -ErrorAction SilentlyContinue).InstallLocation.TrimEnd('\') -eq $folder) {
+            Invoke-ViewerPackage $uninstall $quiet
+        }
+    }
+    if ((Test-Path -LiteralPath $testRegistry) -or (Test-Path -LiteralPath $entry) -or
+        (Test-Path -LiteralPath "$folder\ImageViewer.exe")) { throw 'Association test did not uninstall cleanly.' }
+    Write-Host 'Verified opt-out, existing executable protection and recovery of a missing picker target.'
 }
 
 function Test-ViewerInstaller([string]$Setup, [string]$AppId, [bool]$ShellTest) {
@@ -93,7 +149,8 @@ function Test-ViewerInstaller([string]$Setup, [string]$AppId, [bool]$ShellTest) 
     $uninstall = Join-Path $folder 'unins000.exe'
     $keep = Join-Path $folder 'unrelated-test-file.txt'
     $options = $quiet + @('/DIR="' + $folder + '"')
-    if ($ShellTest) { $options += '/TASKS="startmenu,desktopicon,openwith"' }
+    # Only request the optional desktop shortcut. File handling must be on by default.
+    if ($ShellTest) { $options += '/MERGETASKS="desktopicon"' }
     else { $options += @('/NOICONS','/MERGETASKS="!startmenu,!desktopicon,!openwith"') }
     try {
         foreach ($step in 'install','repair','update') {
@@ -123,6 +180,11 @@ function Test-ViewerInstaller([string]$Setup, [string]$AppId, [bool]$ShellTest) 
                 Set-Content -LiteralPath $keep -Value 'Keep this file' -NoNewline
                 # Damage only the disposable test notice to check in-place repair.
                 Set-Content -LiteralPath "$folder\ThirdPartyNotices.txt" -Value 'Test repair' -NoNewline
+                if ($ShellTest) {
+                    # Simulate a remembered picker choice after deleting a development build.
+                    $stale = '"' + $folder + '\.build\ImageViewer.exe" "%1"'
+                    Set-Item -LiteralPath "$testRegistry\Classes\Applications\ImageViewer.exe\shell\open\command" -Value $stale
+                }
             }
             if ($ShellTest -and $step -eq 'repair') {
                 Set-Content -LiteralPath "$folder\ThirdPartyNotices.txt" -Value 'Test update' -NoNewline
@@ -187,6 +249,7 @@ try {
     & $compiler '/Q' '/DTestShell' "/O$build" '/FImageViewer-Setup-Integration' "$root\installer\ImageViewer.iss"
     if ($LASTEXITCODE) { throw 'Test setup compilation failed.' }
     Test-ViewerInstaller $testSetup '{01197D99-5F18-4163-B34C-1252D524C493}' $true
+    Test-ViewerHandlerSelection
     Test-ViewerInstaller $release '{2DFB3518-EF85-4F29-9B8D-EEE016D83563}' $false
 } finally {
     $env:TEMP = $oldTemp

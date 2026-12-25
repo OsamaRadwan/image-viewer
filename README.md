@@ -1,4 +1,4 @@
-# Image Viewer 1.2.1
+# Image Viewer
 
 **[Download ImageViewer-Setup.exe](https://github.com/OsamaRadwan/image-viewer/releases/latest/download/ImageViewer-Setup.exe)** · [Download page](https://osamaradwan.github.io/image-viewer/) · [Release notes and portable ZIP](https://github.com/OsamaRadwan/image-viewer/releases/latest)
 
@@ -8,17 +8,19 @@ Image Viewer runs on Windows 11 x64. Choose the setup file or the portable versi
 
 Run **ImageViewer-Setup.exe**. It installs for your Windows account in **%LOCALAPPDATA%\Programs\Image Viewer** by default. You can select a different folder. The default location needs no administrator privileges.
 
-Setup offers a Start menu shortcut, an optional desktop shortcut and **Open with** integration. The Start menu and **Open with** options are selected by default. Your existing photo defaults stay unchanged. To choose Image Viewer as your default later, use **Settings → Apps → Default apps**.
+Starting with setup 1.2.2, leave **Add Open in Image Viewer for all 100 supported file types** checked. Right-click a supported picture in File Explorer and choose **Show more options → Open in Image Viewer**. This works across all registered types, even if another app opens them on double-click. Setup also adds the viewer to **Open with**. The Start menu shortcut is selected by default and the desktop shortcut is optional.
+
+To change double-click behavior, select **Choose double-click defaults in Windows Settings** when setup finishes, or open **Settings → Default apps** in Image Viewer. [Windows controls default app choices](https://learn.microsoft.com/en-us/windows/apps/develop/windows-integration/default-apps-platform) and may ask you to select individual extensions. If you previously picked a development copy that has since been deleted, setup repairs that missing launch path for the same viewer.
 
 Run setup again to repair the installation. To remove it, go to **Settings → Apps → Installed apps → Image Viewer → Uninstall**. The uninstaller leaves pictures and your delete confirmation preference alone. Windows may show an unknown publisher because setup has no Authenticode certificate. The viewer checks a separate signature for in-app updates.
 
 ## Portable version
 
-Extract **ImageViewer-1.2.1-win-x64.zip**, then run **ImageViewer.exe**. Keep the **codecs** folder and **ThirdPartyNotices.txt** beside the executable. The extra image readers load when you open a format that needs them. You can also run **dist\ImageViewer.exe** after a build.
+Extract the portable Windows ZIP, then run **ImageViewer.exe**. Keep the **codecs** folder and **ThirdPartyNotices.txt** beside the executable. The extra image readers load when you open a format that needs them. You can also run **dist\ImageViewer.exe** after a build. Use setup to register the File Explorer commands.
 
 ## Update Image Viewer
 
-Version 1.2.1 checks for updates over HTTPS without Git or a GitHub account. If you have 1.1.0 or earlier, run the new setup once, or extract the new portable ZIP.
+Versions 1.2.1 and later check for updates over HTTPS without Git or a GitHub account. If you have 1.1.0 or earlier, run the new setup once, or extract the new portable ZIP.
 
 1. Open **Settings** from the empty window or **More → Settings** while viewing a picture. **Ctrl+,** works in either view. Your installed version appears under Image Viewer.
 2. Select **Update app** to check for a newer version. The viewer contacts GitHub only when you ask. It sends no picture data or local file paths.

@@ -50,10 +50,10 @@
           <h1 id="title">Image Viewer<br><span>for Windows</span></h1>
           <p>Browse photos, zoom into RAW images and play animations in a lightweight desktop app that works offline.</p>
           <div class="actions">
-            <a class="btn primary" id="setup" href="https://github.com/OsamaRadwan/image-viewer/releases/latest/download/ImageViewer-Setup.exe"><svg aria-hidden="true"><use href="#download"/></svg>Download setup<span class="ext">.exe</span></a>
-            <a class="btn portable" href="https://github.com/OsamaRadwan/image-viewer/releases/download/v1.2.1/ImageViewer-1.2.1-win-x64.zip"><svg aria-hidden="true"><use href="#archive"/></svg>Portable ZIP</a>
+            <a class="btn primary" id="setup" href="https://github.com/OsamaRadwan/image-viewer/releases/download/v1.2.2/ImageViewer-Setup.exe"><svg aria-hidden="true"><use href="#download"/></svg>Download setup<span class="ext">.exe</span></a>
+            <a class="btn portable" href="https://github.com/OsamaRadwan/image-viewer/releases/download/v1.2.2/ImageViewer-1.2.2-win-x64.zip"><svg aria-hidden="true"><use href="#archive"/></svg>Portable ZIP</a>
           </div>
-          <div class="specs"><svg aria-hidden="true"><use href="#windows"/></svg>Windows 11 x64<i></i>Version 1.2.1<i></i>10.6 MB</div>
+          <div class="specs"><svg aria-hidden="true"><use href="#windows"/></svg>Windows 11 x64<i></i>Version 1.2.2<i></i>10.6 MB</div>
         </div>
         <a class="preview" href="assets/viewer-preview.jpg" aria-label="Enlarge the Image Viewer screenshot" aria-haspopup="dialog">
           <div class="titlebar" aria-hidden="true"><img src="assets/viewer.png" width="15" height="15" alt="">Alpine Lake.png — Image Viewer<span class="minimize"></span><span class="maximize"></span><svg><use href="#close"/></svg></div>
@@ -108,25 +108,30 @@
       <h2 id="faq-title">Common questions</h2>
       <div>
         <details><summary>How do I install Image Viewer?</summary>
-          <p>Select <a href="https://github.com/OsamaRadwan/image-viewer/releases/latest/download/ImageViewer-Setup.exe">Download setup</a> and run <strong>ImageViewer-Setup.exe</strong>. Choose a folder and any shortcuts you want. Setup includes the app and its image readers. You only need this one file.</p>
+          <p>Select <a href="https://github.com/OsamaRadwan/image-viewer/releases/download/v1.2.2/ImageViewer-Setup.exe">Download setup</a> and run <strong>ImageViewer-Setup.exe</strong>. Choose a folder and any shortcuts you want. Setup includes the app and its image readers. You only need this one file.</p>
+        </details>
+        <details><summary>How do I open all 100 supported file types from File Explorer?</summary>
+          <p>Leave <strong>Add Open in Image Viewer for all 100 supported file types</strong> checked during setup. Right-click a picture and choose <strong>Show more options → Open in Image Viewer</strong>. This works for all 100 extensions without changing your defaults.</p>
+          <p>To change what happens when you double-click a picture, open <strong>More → Settings → Default apps</strong> in Image Viewer. Windows may ask you to choose individual extensions.</p>
         </details>
         <details><summary>What’s the difference between setup and the portable ZIP?</summary>
           <p>Setup installs Image Viewer for your Windows account and can add shortcuts and an “Open with” entry. To use the portable version, extract the whole ZIP and run <strong>ImageViewer.exe</strong>. Keep the codecs folder beside it.</p>
         </details>
         <details><summary>How do I check the installer?</summary>
-          <p>Windows may show “Unknown publisher” because this installer has no publisher certificate. Download it from this page or the <a href="https://github.com/OsamaRadwan/image-viewer/releases/tag/v1.2.1">official release</a>. In PowerShell, run <code>Get-FileHash .\ImageViewer-Setup.exe</code> in the download folder. For version 1.2.1, the SHA-256 value should match the one below. If it differs, don’t run the file.</p>
-          <div class="hash"><code id="checksum">18fbf5caf3ee16599152aaab4282f7bd6cb0c0da211f688693a7c6975283602b</code><button type="button" aria-label="Copy SHA-256 checksum" hidden><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
+          <p>Windows may show “Unknown publisher” because this installer has no publisher certificate. Download it from this page or the <a href="https://github.com/OsamaRadwan/image-viewer/releases/tag/v1.2.2">official release</a>. In PowerShell, run <code>Get-FileHash .\ImageViewer-Setup.exe</code> in the download folder. For version 1.2.2, the SHA-256 value should match the one below. If it differs, don’t run the file.</p>
+          <div class="hash"><code id="checksum">1bc979a44c6894387cf24db247dcd5a499e95bf7aab5627637975cec44138492</code><button type="button" aria-label="Copy SHA-256 checksum" hidden><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
           <span id="copy-status" role="status"></span>
         </details>
         <details><summary>How do I get updates?</summary>
-          <p>Press <kbd>Ctrl</kbd> + <kbd>,</kbd> or open <strong>More → Settings</strong>, then select <strong>Update app</strong>. If there’s a newer version, choose <strong>Install and restart</strong>. For an offline update, select a signed .ivupdate file under <strong>From file</strong>.</p>
+          <p>Press <kbd>Ctrl</kbd> + <kbd>,</kbd> or open <strong>More → Settings</strong>, then select <strong>Update app</strong>. If there’s a newer version, choose <strong>Install and restart</strong>.</p>
+          <p>To update offline, download the <a href="https://github.com/OsamaRadwan/image-viewer/releases/download/v1.2.2/ImageViewer-1.2.2.ivupdate">signed 1.2.2 update</a>. In Image Viewer, choose <strong>Settings → From file</strong> and select the .ivupdate file.</p>
         </details>
       </div>
     </section>
   </main>
   <footer class="wrap">
     <span>Image Viewer by <a href="https://github.com/OsamaRadwan">OsamaRadwan</a></span>
-    <a href="https://github.com/OsamaRadwan/image-viewer/releases">Release notes</a>
+    <a href="https://github.com/OsamaRadwan/image-viewer/releases/tag/v1.2.2">Release notes</a>
     <a href="https://github.com/OsamaRadwan/image-viewer/issues">Report an issue</a>
     <a href="#top">Back to top ↑</a>
   </footer>

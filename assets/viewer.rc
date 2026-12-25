@@ -2,8 +2,8 @@
 1 RT_MANIFEST "app.manifest"
 1 ICON "viewer.ico"
 1 VERSIONINFO
-FILEVERSION 1,2,1,0
-PRODUCTVERSION 1,2,1,0
+FILEVERSION 1,2,2,0
+PRODUCTVERSION 1,2,2,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -13,8 +13,8 @@ BEGIN
     BEGIN
       VALUE "ProductName", "Image Viewer"
       VALUE "FileDescription", "Image Viewer"
-      VALUE "FileVersion", "1.2.1"
-      VALUE "ProductVersion", "1.2.1"
+      VALUE "FileVersion", "1.2.2"
+      VALUE "ProductVersion", "1.2.2"
       VALUE "OriginalFilename", "ImageViewer.exe"
       VALUE "InternalName", "ImageViewer"
     END
@@ -54,5 +54,6 @@ BEGIN
     LTEXT "", IDC_UPDATE_STATUS, 0, 0, 1, 1, SS_NOPREFIX
     CONTROL "Update app", IDOK, "Button", WS_TABSTOP | BS_OWNERDRAW, 0, 0, 1, 1
     CONTROL "From file...", IDC_UPDATE_FILE, "Button", WS_TABSTOP | BS_OWNERDRAW, 0, 0, 1, 1
+    CONTROL "Default apps", IDC_DEFAULT_APPS, "Button", WS_TABSTOP | BS_OWNERDRAW, 0, 0, 1, 1
     CONTROL "Close", IDCANCEL, "Button", WS_TABSTOP | BS_OWNERDRAW, 0, 0, 1, 1
 END

@@ -2,6 +2,7 @@
 // without opening, deleting or changing a picture or any preference.
 #include "app.hpp"
 #include <wincodec.h>
+#include <shellapi.h>
 #include <wrl/client.h>
 #include <cstdio>
 #include <span>
@@ -18,6 +19,26 @@ void inspect(HWND hwnd);
 bool checkingSettings{},liveCheck{},signedCheck{};
 int settingsOpened{};
 void inspectSettings(HWND hwnd);
+
+// Exercise the real button without changing the user's settings or launching Settings.
+bool viewerRegistered{},rejectDeepLink{};
+std::vector<std::wstring> settingsUris;
+LSTATUS readRegistration(HKEY key,LPCWSTR subkey,LPCWSTR value,DWORD flags,LPDWORD,void* data,LPDWORD size) {
+    constexpr wchar_t path[]=L"Software\\ImageViewer.Native\\Capabilities";
+    if (key!=HKEY_CURRENT_USER || wcscmp(subkey,L"Software\\RegisteredApplications") ||
+        wcscmp(value,L"ImageViewer.Native") || flags!=RRF_RT_REG_SZ || *size<sizeof(path)) {
+        ++failures;
+        return ERROR_INVALID_PARAMETER;
+    }
+    if (!viewerRegistered) return ERROR_FILE_NOT_FOUND;
+    memcpy(data,path,sizeof(path));
+    *size=sizeof(path);
+    return ERROR_SUCCESS;
+}
+HINSTANCE launchSettings(HWND,LPCWSTR,LPCWSTR uri,LPCWSTR,LPCWSTR,int) {
+    settingsUris.emplace_back(uri);
+    return HINSTANCE(INT_PTR(rejectDeepLink && wcschr(uri,L'?') ? 2 : 33));
+}
 
 #define CHECK_DIALOG(test) do { if (!(test)) { ++failures; printf("Failed at %d: %s\n",__LINE__,#test); } } while(false)
 
@@ -49,7 +70,11 @@ INT_PTR testDialog(HINSTANCE instance,LPCWSTR resource,HWND owner,DLGPROC callba
 
 #define DialogBoxParamW testDialog
 #include "../src/delete_dialog.cpp"
+#define RegGetValueW readRegistration
+#define ShellExecuteW launchSettings
 #include "../src/settings.cpp"
+#undef ShellExecuteW
+#undef RegGetValueW
 #undef DialogBoxParamW
 
 namespace {
@@ -111,16 +136,29 @@ void inspectSettings(HWND window) {
         return std::wstring(s);
     };
     constexpr int ids[]={IDC_HEADING,IDC_APP_TITLE,IDC_APP_VERSION,IDC_UPDATE_TITLE,IDC_UPDATE_STATUS,
-                         IDOK,IDC_UPDATE_FILE,IDCANCEL};
+                         IDOK,IDC_UPDATE_FILE,IDC_DEFAULT_APPS,IDCANCEL};
     auto primary=GetDlgItem(window,IDOK),secondary=GetDlgItem(window,IDC_UPDATE_FILE);
     CHECK_DIALOG(GetFocus()==primary);
     CHECK_DIALOG(text(IDOK)==L"Update app" && text(IDC_UPDATE_FILE)==L"From file…");
     CHECK_DIALOG(text(IDC_APP_VERSION).find(dialog->version->text())!=std::wstring::npos);
     CHECK_DIALOG(GetNextDlgTabItem(window,primary,FALSE)==secondary);
+    auto defaults=GetDlgItem(window,IDC_DEFAULT_APPS);
+    CHECK_DIALOG(GetNextDlgTabItem(window,secondary,FALSE)==defaults && text(IDC_DEFAULT_APPS)==L"Default apps");
     if (settingsOpened>1) {
         SendMessageW(GetDlgItem(window,IDCANCEL),BM_CLICK,0,0);
         return;
     }
+    settingsUris.clear();
+    viewerRegistered=true;
+    SendMessageW(defaults,BM_CLICK,0,0);
+    CHECK_DIALOG(settingsUris.size()==1 && settingsUris.back()==L"ms-settings:defaultapps?registeredAppUser=ImageViewer.Native");
+    rejectDeepLink=true;
+    SendMessageW(defaults,BM_CLICK,0,0);
+    CHECK_DIALOG(settingsUris.size()==3 && settingsUris.back()==L"ms-settings:defaultapps");
+    viewerRegistered=rejectDeepLink=false;
+    SendMessageW(defaults,BM_CLICK,0,0);
+    CHECK_DIALOG(settingsUris.size()==4 && settingsUris.back()==L"ms-settings:defaultapps" && !dialog->started);
+    SetFocus(primary);
     for (int scale:{96,120,144,192}) {
         dialog->layout(scale);
         SetWindowPos(window,nullptr,-32000,-32000,0,0,SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOZORDER);

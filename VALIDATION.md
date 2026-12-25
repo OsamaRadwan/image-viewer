@@ -1,6 +1,15 @@
-# Image Viewer 1.2.1 validation
+# Image Viewer validation
 
-**Windows 11 x64, 14 December 2026.** See the [individual extension and playback results](FORMAT_TESTS.md) for coverage, limitations and SHA-256 hashes. See [reproduction instructions](tests/README.md) for the commands and sample sources.
+See the [individual extension and playback results](FORMAT_TESTS.md) for coverage and limitations. See [reproduction instructions](tests/README.md) for commands and sample sources.
+
+## Version 1.2.2 Windows release
+
+Tested on Windows 11 x64, 25 December 2026. ImageViewer-Setup.exe has SHA-256 **1bc979a44c6894387cf24db247dcd5a499e95bf7aab5627637975cec44138492**.
+
+- The isolated installer registered all 100 extensions with Open with, SupportedTypes, Default apps and the Explorer command. Tests verified the default selection, opt-out, preservation of an existing working handler, repair of a missing development path, installed upgrades and uninstall cleanup.
+- The portable and installed file tests covered all 100 extensions. The camera test verified 27 original checksums. A separate check launched the executable from the registered command with JPEG, PNG, HEIC and animated JPEG XL files.
+- Settings tests covered keyboard navigation and layout at 96, 120, 144 and 192 DPI. The tests intercepted the Windows Settings URI to check both the app page and fallback. They did not automate the Windows default picker or change file defaults.
+- The pinned public key verified the update manifest and rejected a modified copy. The offline update contained that manifest followed by the exact setup file. All 27 files in the portable ZIP matched the tested build.
 
 ## Version 1.2.1 public Windows setup
 

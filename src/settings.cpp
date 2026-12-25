@@ -3,6 +3,7 @@
 #include "../assets/dialog_ids.h"
 #include <commdlg.h>
 #include <dwmapi.h>
+#include <shellapi.h>
 #include <windowsx.h>
 
 namespace iv {
@@ -12,6 +13,27 @@ using update::State;
 using std::wstring;
 constexpr UINT updateDone=WM_APP+16;
 constexpr int settingsWidth=456,settingsHeight=306,settingsFooter=230;
+
+constexpr wchar_t defaultsUri[]=L"ms-settings:defaultapps";
+constexpr wchar_t viewerDefaultsUri[]=L"ms-settings:defaultapps?registeredAppUser=ImageViewer.Native";
+
+bool registeredForPictures() {
+    wchar_t path[128]{};
+    DWORD size=sizeof(path);
+    return RegGetValueW(HKEY_CURRENT_USER,L"Software\\RegisteredApplications",L"ImageViewer.Native",
+                        RRF_RT_REG_SZ,nullptr,path,&size)==ERROR_SUCCESS &&
+           lstrcmpiW(path,L"Software\\ImageViewer.Native\\Capabilities")==0;
+}
+
+void openDefaultApps(HWND owner) {
+    auto open=[owner](const wchar_t* uri) {
+        return INT_PTR(ShellExecuteW(owner,L"open",uri,nullptr,nullptr,SW_SHOWNORMAL))>32;
+    };
+    if (registeredForPictures() && open(viewerDefaultsUri)) return;
+    if (!open(defaultsUri))
+        MessageBoxW(owner,L"Open Windows Settings, choose Apps, then Default apps and search for Image Viewer.",
+                    L"Default apps",MB_OK|MB_ICONINFORMATION);
+}
 
 struct SettingsDialog {
     HWND window{},hot{};
@@ -58,8 +80,9 @@ struct SettingsDialog {
         };
         place(IDC_HEADING,rect(24,18,335,32),fonts.title);
         place(IDCANCEL,rect(402,12,40,36),fonts.symbol);
-        place(IDC_APP_TITLE,rect(90,72,315,21),fonts.medium);
-        place(IDC_APP_VERSION,rect(90,94,315,21),fonts.small);
+        place(IDC_APP_TITLE,rect(90,72,202,21),fonts.medium);
+        place(IDC_APP_VERSION,rect(90,94,202,21),fonts.small);
+        place(IDC_DEFAULT_APPS,rect(300,75,118,36),fonts.normal);
         place(IDC_UPDATE_TITLE,rect(24,145,408,22),fonts.medium);
         place(IDC_UPDATE_STATUS,rect(24,170,408,54),fonts.normal);
         place(IDOK,rect(258,249,174,38),fonts.medium);
@@ -88,13 +111,15 @@ struct SettingsDialog {
         bool disabled=draw.itemState&ODS_DISABLED;
         HDC dc=draw.hDC;
         auto r=draw.rcItem;
-        auto bg=close?theme.bar:theme.canvas;
+        bool defaults=draw.CtlID==IDC_DEFAULT_APPS;
+        auto bg=close?theme.bar:defaults?theme.menu:theme.canvas;
         fill(dc,r,bg);
         if ((draw.itemState&ODS_FOCUS) && !(draw.itemState&ODS_NOFOCUSRECT)) {
             rounded(dc,r,theme.text,px(8));
             InflateRect(&r,-px(2),-px(2));
         }
-        auto face=primary?style::primary(theme,down,hover):down?theme.press:hover?theme.hover:close?bg:theme.menu;
+        auto face=primary?style::primary(theme,down,hover):down?theme.press:hover?theme.hover:
+                  close?bg:defaults?theme.bar:theme.menu;
         auto ink=primary?theme.ink:theme.text;
         if (theme.contrast && (hover || down)) { face=theme.accent; ink=theme.ink; }
         rounded(dc,r,disabled?theme.menu:face,px(6));
@@ -140,7 +165,7 @@ struct SettingsDialog {
     void init(HWND hwnd) {
         window=hwnd;
         SetWindowTextW(window,L"Settings — Image Viewer");
-        for (int id:{IDOK,IDC_UPDATE_FILE,IDCANCEL}) SetWindowSubclass(item(id),track,id,DWORD_PTR(this));
+        for (int id:{IDOK,IDC_UPDATE_FILE,IDC_DEFAULT_APPS,IDCANCEL}) SetWindowSubclass(item(id),track,id,DWORD_PTR(this));
         colors();
         layout(GetDpiForWindow(hwnd));
         auto subtitle=version?L"Version "+version->text()+L"  ·  Windows x64":L"Version unavailable";
@@ -277,6 +302,7 @@ struct SettingsDialog {
                     case IDCANCEL: SendMessageW(hwnd,WM_CLOSE,0,0); return TRUE;
                     case IDOK: self->primary(); return TRUE;
                     case IDC_UPDATE_FILE: self->choose(); return TRUE;
+                    case IDC_DEFAULT_APPS: openDefaultApps(hwnd); return TRUE;
                 }
                 break;
             case updateDone:

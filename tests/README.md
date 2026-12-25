@@ -22,6 +22,8 @@ Run these commands from the project root in PowerShell 7 on Windows 11 x64. Test
 
 ## Update checks
 
+The installer test uses an isolated registry tree. It checks the default Explorer integration for every extension, verifies both command paths and simulates a missing development executable. It also checks that uninstall removes the registered commands. The native dialog test intercepts Windows Settings launches to verify the per-user deep link and the portable fallback without changing default apps.
+
 - **.\build.ps1 -Test** includes version ordering, malformed input, the public update channel, cancellation, Settings entry points and native dialog rendering. The Settings test covers 96, 120, 144 and 192 DPI, contrast colors, focus, keyboard input, failure states and dismissal. Opening Settings starts no network request.
 - **.\build.ps1 -Setup -Test** adds installed and portable upgrades. Both tests use **tests/reference/ImageViewer-1.1.0-win-x64.zip** as the previous version in disposable folders. The isolated setup waits for the old test process to exit, restarts a hidden viewer, verifies shell preferences and removes the test installation.
 - With a signed build, **.\.build\updates.exe --signed** verifies the manifest and offline bundle. It tries changing each metadata byte and modifying, truncating and extending the payload. **.\.build\updates.exe --snapshot** serves the signed setup from a local test source to exercise a newer and an equal version. These commands do not publish a release.
