@@ -2,6 +2,17 @@
 
 See the [individual extension and playback results](FORMAT_TESTS.md) for coverage and limitations. See [reproduction instructions](tests/README.md) for commands and sample sources.
 
+## Version 1.2.3 Windows release
+
+Tested on Windows 11 x64, 31 December 2026, with the system long-path setting disabled. The setup SHA-256 is **c0bd039d63e9c136415fc5fc8691f0edb8cebf75e9f00745b5ba6682fab4b69c**.
+
+- A read-only test reproduced the previous failure on a folder of 14 PNG files with 268-character paths. Version 1.2.2 rendered none of the 27 forward and backward visits. Its folder list counted the selected short filename as a fifteenth entry.
+- Version 1.2.3 opened each of those 14 files by full name, Windows short name and extended path. Each form produced the same starting position and all 378 visits per form rendered. A separate folder with 523 images passed all 1,045 forward and backward visits. The tests verified that the original 537 file names, modification times, sizes and hashes were unchanged.
+- Additional navigation checks passed at exactly 259, 260 and 261 characters, with a gallery of 73 formats over 1,200 characters deep and at 5,096 characters. The automated suite also covered Unicode directories, arrow keys, animation, copying and invalid paths.
+- The codec, app, update, native dialog, clipboard, ZIP and setup suites passed. The generated samples covered 73 extensions and malformed input covered all 100. The separate set of 27 external camera samples was unavailable for this run.
+- Setup repaired a missing development launch path. Windows reported the installed viewer as the effective handler for JPG, JPEG and PNG. The registered picture command launched the installed executable for each extension and for a 268-character path. Windows also showed its app chooser during a default-open test. The tests did not confirm a choice for the user.
+- All 27 files in the portable ZIP matched the installed build. The pinned public key verified the update manifest and rejected a modified copy. The offline update contained that manifest and the exact installer linked from the download page.
+
 ## Version 1.2.2 Windows release
 
 Tested on Windows 11 x64, 25 December 2026. ImageViewer-Setup.exe has SHA-256 **1bc979a44c6894387cf24db247dcd5a499e95bf7aab5627637975cec44138492**.

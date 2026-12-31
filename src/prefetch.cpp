@@ -40,7 +40,7 @@ void App::prepareNeighbor() {
     if (formatFor(listing.names[target])!=L"JPEG") return;
     auto name=folder(path)+listing.names[target];
     WIN32_FILE_ATTRIBUTE_DATA attr{};
-    if (!GetFileAttributesExW(name.c_str(),GetFileExInfoStandard,&attr) ||
+    if (!GetFileAttributesExW(ioPath(name).c_str(),GetFileExInfoStandard,&attr) ||
         attr.nFileSizeHigh || attr.nFileSizeLow>12*1024*1024 ||
         (attr.dwFileAttributes&(FILE_ATTRIBUTE_OFFLINE|FILE_ATTRIBUTE_REPARSE_POINT))) return;
     MEMORYSTATUSEX state{sizeof(state)};
@@ -82,7 +82,7 @@ void App::gotNeighbor() {
 bool App::useNeighbor(const std::wstring& file) {
     WIN32_FILE_ATTRIBUTE_DATA attr{};
     bool available=prepared && file==neighborPath && width==neighborWidth && barTop==neighborHeight &&
-        GetFileAttributesExW(file.c_str(),GetFileExInfoStandard,&attr) &&
+        GetFileAttributesExW(ioPath(file).c_str(),GetFileExInfoStandard,&attr) &&
         !(attr.dwFileAttributes&(FILE_ATTRIBUTE_OFFLINE|FILE_ATTRIBUTE_REPARSE_POINT)) &&
         sameFile(attr,*prepared);
     if (available) {

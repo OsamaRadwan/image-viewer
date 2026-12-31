@@ -8,7 +8,7 @@ Listing scan(const wstring& path, const std::atomic<uint64_t>& current, uint64_t
     Listing list;
     if (!localPath(path)) return list;
     auto selected=filename(path);
-    auto wildcard=folder(path)+L"*";
+    auto wildcard=ioPath(folder(path)+L"*");
     WIN32_FIND_DATAW data{};
     struct Search {
         HANDLE value;

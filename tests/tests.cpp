@@ -1,4 +1,5 @@
 #include "workers.hpp"
+#include "long_paths.hpp"
 #include <chrono>
 #include <cstdio>
 #include <psapi.h>
@@ -149,12 +150,39 @@ void tests() {
     CHECK(codec.open({base+L"missing.png",300,200}).error==Error::missing);
     CHECK(codec.open({base+L"file.tiff",300,200}).error==Error::missing);
     CHECK(!localPath(L"\\\\server\\share\\remote.png"));
+    CHECK(!localPath(LR"(\\?\UNC\server\share\remote.png)"));
+    CHECK(!localPath(LR"(\\?\GLOBALROOT\Device\HarddiskVolume1\image.png)"));
+    CHECK(!localPath(LR"(\\.\C:\image.png)"));
+    CHECK(!localPath(L"1:\\image.png"));
+    const auto deep=base+deepFolder+L"Frame10.png";
+    const auto extended=L"\\\\?\\"+deep;
+    CHECK(folder(deep).size()>MAX_PATH && localPath(deep) && localPath(extended));
+    CHECK(ioPath(deep)==extended && ioPath(extended)==extended);
+    CHECK(absolutePhotoPath(extended)==deep && absolutePhotoPath(folder(deep)+L".\\Frame10.png")==deep);
+    auto slashes=deep;
+    std::replace(slashes.begin(),slashes.end(),L'\\',L'/');
+    CHECK(absolutePhotoPath(slashes)==deep && ioPath(slashes)==extended);
+    for (size_t length:{259u,260u,261u}) {
+        auto path=base.substr(0,3)+std::wstring(125,L'x')+L"\\"+std::wstring(length-133,L'y')+L".jpg";
+        CHECK(path.size()==length && ioPath(path)==(length<MAX_PATH?path:L"\\\\?\\"+path));
+    }
+    auto normalImage=codec.open({deep,320,240});
+    auto extendedImage=codec.open({extended,320,240});
+    CHECK(normalImage.error==Error::none && normalImage.identified && extendedImage.error==Error::none);
+    CHECK(static_cast<const FileIdentity&>(normalImage)==extendedImage);
+    CHECK(codec.open({base+deepFolder+L"missing.png",320,240}).error==Error::missing);
+    wchar_t alias[32768]{};
+    DWORD aliasSize=GetShortPathNameW(extended.c_str(),alias,32768);
+    if (aliasSize && aliasSize<32768 && wstring(alias).find(L'~')!=wstring::npos)
+        CHECK(absolutePhotoPath(alias)==deep);
     CHECK(supported(L"vector.svg") && supported(L"photo.TIFF") && !supported(L"notes.txt"));
     atomic<uint64_t> n=1;
     auto list=scan(base+L"browse\\Photo2.png",n,1);
     CHECK(list.names.size()==4 && list.index==1);
     CHECK(list.names.size()==4 && list.names.back()==L"Photo10.png");
     CHECK(scan(base+L"browse\\Photo2.png",n,0).names.empty());
+    auto deepList=scan(deep,n,1);
+    CHECK(deepList.names.size()==4 && deepList.index==2 && deepList.names[3]==L"Frame20.gif");
 
     view.viewport(1920,1000);
     view.reset(4000,3000,1);

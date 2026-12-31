@@ -114,5 +114,12 @@ perf.mkdir(exist_ok=True)
 for i in range(1,7):
     standard((4000,3000),i,perf/f'Photo{i}.jpg')
 standard((8000,6000),0,out/'large.jpg')
+# The directory itself must exceed MAX_PATH so the test exercises the search
+# wildcard as well as each file. This works with Windows long paths disabled.
+deep=Path('\\\\?\\'+str(out)) / ('a'*128) / ('b'*128) / 'صور طويلة'
+deep.mkdir(parents=True,exist_ok=True)
+for source,target in [(perf/'Photo1.jpg','Frame1.jpg'),(perf/'Photo2.jpg','Frame2.jpg'),
+                      (out/'صورة ٢.png','Frame10.png'),(out/'motion.gif','Frame20.gif')]:
+    (deep/target).write_bytes(source.read_bytes())
 print("Test files ready",out)
 

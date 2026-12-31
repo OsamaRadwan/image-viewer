@@ -18,15 +18,6 @@ using Microsoft::WRL::ComPtr;
 namespace {
 constexpr auto appName=L"Image Viewer";
 
-wstring absolute(const wstring& name) {
-    DWORD n=GetFullPathNameW(name.c_str(),0,nullptr,nullptr);
-    if (!n || n>32768) return name;
-    wstring path(n,L'\0');
-    DWORD got=GetFullPathNameW(name.c_str(),n,path.data(),nullptr);
-    if (!got || got>=n) return name;
-    path.resize(got);
-    return path;
-}
 void message(HWND window,const wchar_t* title,const wstring& text) {
     TaskDialog(window,nullptr,appName,title,text.c_str(),TDCBF_OK_BUTTON,nullptr,nullptr);
 }
@@ -101,7 +92,8 @@ void App::open(wstring name,bool newFolder) {
     remaining=0;
     turns=0;
     loading=true; showLoading=false;
-    path=absolute(name);
+    // Neighbors already have the absolute folder and the enumerated filename.
+    path=newFolder?absolutePhotoPath(name):std::move(name);
     if (newFolder) {
         direction=1;
         folders.cancel();
@@ -612,7 +604,7 @@ int run(HINSTANCE instance,int show) {
     int h=min(app.px(780),int(work.bottom-work.top)*9/10);
     int argc=0;
     auto argv=CommandLineToArgvW(GetCommandLineW(),&argc);
-    if (argv && argc>1) app.path=absolute(argv[1]);
+    if (argv && argc>1) app.path=absolutePhotoPath(argv[1]);
     if (argv) LocalFree(argv);
     wstring title=app.path.empty() ? wstring(appName) : filename(app.path)+L"  —  "+appName;
     HWND hwnd=CreateWindowExW(0,cls,title.c_str(),WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,

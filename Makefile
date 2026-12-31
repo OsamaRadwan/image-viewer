@@ -14,7 +14,7 @@ CODECS := $(wildcard $(W)/dec/*.c $(W)/demux/*.c $(C)/src/cms*.c) \
           $(addprefix $(W)/dsp/,$(addsuffix .c,$(DSP) $(addsuffix _sse2,$(SSE)))) \
           $(addprefix $(W)/utils/,$(addsuffix .c,$(UTIL)))
 OBJECTS := $(CODECS:.c=.o)
-IMAGE := $(B)/decode.o $(B)/containers.o $(B)/view.o $(B)/workers.o $(B)/miniz.o
+IMAGE := $(B)/decode.o $(B)/paths.o $(B)/containers.o $(B)/view.o $(B)/workers.o $(B)/miniz.o
 $(B)/containers.o: CPPFLAGS += -I$(B)/tinyexr-src/deps/miniz
 UPDATER := $(B)/update.o $(B)/update_http.o
 LIBS += -lbcrypt -lversion -lwinhttp

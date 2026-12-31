@@ -1,6 +1,7 @@
 #pragma once
 
 #include "view.hpp"
+#include "paths.hpp"
 #include <memory>
 #include <string>
 
@@ -32,9 +33,6 @@ struct Request {
 };
 
 bool supported(const std::wstring& name);
-bool localPath(const std::wstring& path);
-std::wstring filename(const std::wstring& path);
-std::wstring folder(const std::wstring& path);
 std::wstring formatFor(const std::wstring& path);
 
 // Keep a Decoder on the worker that initialized COM. Only animations retain

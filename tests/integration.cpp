@@ -4,6 +4,7 @@
 #include "app.hpp"
 #include "formats.hpp"
 #include "animations.hpp"
+#include "long_paths.hpp"
 #include <fstream>
 #include <psapi.h>
 #include <chrono>
@@ -115,6 +116,43 @@ struct Bench {
         app.open(root+relative);
         waitImage();
     }
+    // Read-only diagnostic for a supplied folder. Never log filenames, copy
+    // images to the system clipboard or run the fixture modification tests.
+    void browse(const wstring& initial,int expected) {
+        app.reduced=true;
+        app.open(initial);
+        waitImage();
+        waitList();
+        const auto& list=app.listing;
+        printf("Selection %d of %zu, %zu characters, ready=%d\n",
+               list.index+1,list.names.size(),app.path.size(),int(app.ready()));
+        EXPECT(expected>0 && int(list.names.size())==expected && list.index>=0);
+        if (expected<=0 || int(list.names.size())!=expected || list.index<0) return;
+        EXPECT(app.ready() && app.image.identified);
+        const auto selected=app.path;
+        int start=list.index,rendered=0;
+        auto check=[&](int i) {
+            waitImage();
+            EXPECT(list.index==i && filename(app.path)==list.names[i]);
+            EXPECT(bool(IsWindowEnabled(app.button(previous)))==(i>0));
+            EXPECT(bool(IsWindowEnabled(app.button(next)))==(i+1<expected));
+            if (i==start) EXPECT(app.path==selected);
+            if (app.ready() && app.image.identified && !app.surface.data.empty()) ++rendered;
+        };
+        app.step(-expected);
+        check(0);
+        for (int i=1;i<expected;++i) {
+            app.command(next);
+            check(i);
+        }
+        for (int i=expected-2;i>=0;--i) {
+            app.command(previous);
+            check(i);
+        }
+        printf("Rendered %d of %d visits across %d pictures, forward and back\n",
+               rendered,2*expected-1,expected);
+        EXPECT(rendered==2*expected-1);
+    }
     void layoutTest() {
         auto names=app.listing.names;
         app.listing.names.resize(10000);
@@ -223,10 +261,30 @@ struct Bench {
         }
         EXPECT(manifest.eof() && loaded>0);
     }
+    void longPaths() {
+        bool reduced=app.reduced;
+        browse(root+deepFolder+L"Frame2.jpg",4);
+        app.reduced=reduced;
+        app.open(L"\\\\?\\"+root+deepFolder+L"Frame10.png");
+        waitImage(); waitList();
+        EXPECT(app.ready() && app.listing.index==2 && app.path==root+deepFolder+L"Frame10.png");
+        BYTE savedKeys[256]{},keys[256]{};
+        EXPECT(GetKeyboardState(savedKeys));
+        EXPECT(SetKeyboardState(keys));
+        EXPECT(app.key(VK_RIGHT));
+        waitImage();
+        EXPECT(app.animated() && app.listing.index==3 && !IsWindowEnabled(app.button(next)));
+        EXPECT(app.key(VK_LEFT));
+        EXPECT(SetKeyboardState(savedKeys));
+        waitImage();
+        EXPECT(app.ready() && app.image.format==L"PNG" && app.listing.index==2);
+        EXPECT(IsWindowEnabled(app.button(previous)) && IsWindowEnabled(app.button(next)));
+    }
     void functional() {
         EXPECT(app.empty() && (GetWindowLongW(app.button(settingsHome),GWL_STYLE)&WS_VISIBLE));
         EXPECT(!(GetWindowLongW(app.button(settings),GWL_STYLE)&WS_VISIBLE));
         formatCoverage();
+        longPaths();
         file(L"browse\\Photo1.png"); waitList();
         EXPECT(!(GetWindowLongW(app.button(settingsHome),GWL_STYLE)&WS_VISIBLE));
         app.setMenu(true);
@@ -469,13 +527,16 @@ struct Bench {
 } // namespace
 int wmain(int argc,wchar_t** argv) {
     bool clipboard=argc==2 && !wcscmp(argv[1],L"clipboard");
+    bool browse=argc>=2 && !wcscmp(argv[1],L"browse");
+    if (browse && argc!=4) return 2;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     INITCOMMONCONTROLSEX controls{sizeof(controls),ICC_STANDARD_CLASSES|ICC_WIN95_CLASSES};
     InitCommonControlsEx(&controls);
     {
         Bench test(argc==3 ? argv[2] : nullptr);
-        if (clipboard) failures+=testClipboard(test.app,test.root);
+        if (browse) test.browse(argv[2],_wtoi(argv[3]));
+        else if (clipboard) failures+=testClipboard(test.app,test.root);
         else if (argc==2 && !wcscmp(argv[1],L"cameras")) test.cameras();
         else if (argc==2 && !wcscmp(argv[1],L"perf")) test.performance();
         else if (argc==2 && !wcscmp(argv[1],L"quick")) test.performance(true);

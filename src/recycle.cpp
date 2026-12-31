@@ -18,7 +18,7 @@ RecycleStatus recyclePhoto(const std::wstring& path, const Image& expected) {
     struct Handle {
         HANDLE h;
         ~Handle() { if (h!=INVALID_HANDLE_VALUE) CloseHandle(h); }
-    } handle{CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_DELETE,
+    } handle{CreateFileW(ioPath(path).c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_DELETE,
                          nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr)};
     BY_HANDLE_FILE_INFORMATION f{};
     if (handle.h==INVALID_HANDLE_VALUE || !GetFileInformationByHandle(handle.h,&f))

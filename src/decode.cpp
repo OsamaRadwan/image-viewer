@@ -47,10 +47,11 @@ struct Handle {
 
 Buffer readFile(const wstring& path, Image& im) {
     require(localPath(path),Error::missing);
-    DWORD attr=GetFileAttributesW(path.c_str());
+    auto native=ioPath(path);
+    DWORD attr=GetFileAttributesW(native.c_str());
     constexpr DWORD recall = 0x00400000 | 0x00040000; // recall on data access / open
     require(attr!=INVALID_FILE_ATTRIBUTES && !(attr & (FILE_ATTRIBUTE_OFFLINE|recall|FILE_ATTRIBUTE_DIRECTORY)),Error::missing);
-    Handle h{CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+    Handle h{CreateFileW(native.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
                          nullptr,OPEN_EXISTING,FILE_FLAG_SEQUENTIAL_SCAN,nullptr)};
     require(h.value!=INVALID_HANDLE_VALUE && GetFileType(h.value)==FILE_TYPE_DISK, Error::missing);
     BY_HANDLE_FILE_INFORMATION meta{};
@@ -153,7 +154,7 @@ const codec::Api& codecs() {
         if (size==0 || size>=path.size()) return nullptr;
         path.resize(size);
         path=folder(path)+L"codecs\\ViewerFormats.dll";
-        auto module=LoadLibraryExW(path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+        auto module=LoadLibraryExW(ioPath(path).c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (!module) return nullptr;
         auto address=GetProcAddress(module,"viewerCodecs");
         codec::Entry entry{};
@@ -339,14 +340,6 @@ void convert(IWICImagingFactory* factory, IWICBitmapSource* src, Pixels& dst,
                                 reinterpret_cast<BYTE*>(dst.data.data())));
 }
 } // namespace
-
-wstring filename(const wstring& path) { return path.substr(path.find_last_of(L"\\/")+1); }
-wstring folder(const wstring& path) { return path.substr(0,path.find_last_of(L"\\/")+1); }
-bool localPath(const wstring& path) {
-    if (path.size()<3 || path[1]!=L':' || (path[2]!=L'\\' && path[2]!=L'/')) return false;
-    wchar_t root[]{path[0],L':',L'\\',0};
-    return GetDriveTypeW(root)!=DRIVE_REMOTE;
-}
 
 wstring formatFor(const wstring& path) {
     auto dot=path.find_last_of(L'.');

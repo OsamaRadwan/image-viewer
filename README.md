@@ -54,6 +54,8 @@ For an offline update, choose **From file…** and select a signed **.ivupdate**
 
 The file list is a snapshot of the current folder, sorted by natural filename order. Reopen a picture to refresh the list after external folder changes. A damaged file stays in sequence. The viewer reads local disk files and skips network paths and offline placeholders.
 
+Version 1.2.3 can open and browse local pictures whose paths exceed 259 characters, including pictures in deeply nested folders. It works with the Windows long-path setting turned off. If File Explorer supplies a short filename, the viewer matches it to the full name so the picture appears once at the correct position.
+
 **Copy** places the entire picture on the Windows clipboard at its original resolution, including the current rotation. Zoom and pan do not crop the copy. For animation, the viewer captures the displayed frame. Apps that accept PNG can keep transparent areas. Wait for the checkmark or **Copied**, then press **Ctrl+V** in the destination app.
 
 When the view has no temporary rotation and the local file is still available, you can also paste the original file into File Explorer. This keeps its name, metadata and any animation. After a temporary rotation, the clipboard contains only the rotated image. The viewer prepares large pictures in the background and leaves a newer clipboard item alone if you copy something else first.
@@ -152,6 +154,7 @@ The non-exportable signing key **ImageViewer.Native.Update.P256.v1** belongs to 
 - **src/settings.cpp** provides Settings and handles update choices. **src/update.cpp** verifies signed updates and starts setup. **src/update_http.cpp** uses Windows HTTPS support to read the public update channel.
 - **src/clipboard.cpp** prepares full-size bitmaps, transparent PNGs and file references for Windows clipboard consumers.
 - **src/decode.cpp** decodes stills and animations and applies embedded profiles.
+- **src/paths.cpp** resolves short filenames and prepares extended paths for Windows file access.
 - **src/containers.cpp** handles frame tables, icons and merged previews. **src/codecs** builds the on-demand image readers.
 - **src/view.cpp** handles orientation, physical pixels, interpolation and transparency.
 - **src/workers.cpp** and **src/prefetch.cpp** manage asynchronous requests and the one-neighbor limit.

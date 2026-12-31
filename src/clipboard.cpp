@@ -20,7 +20,7 @@ struct LockedBlock {
 
 ClipboardBlock fileList(const CopyRequest& request,ClipboardBlock& effect) {
     if (!request.includeFile || !request.original.identified || !localPath(request.path)) return {};
-    HANDLE file=CreateFileW(request.path.c_str(),FILE_READ_ATTRIBUTES,
+    HANDLE file=CreateFileW(ioPath(request.path).c_str(),FILE_READ_ATTRIBUTES,
         FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
         FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
     if (file==INVALID_HANDLE_VALUE) return {};

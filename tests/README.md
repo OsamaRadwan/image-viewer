@@ -33,6 +33,16 @@ The installer test uses an isolated registry tree. It checks the default Explore
 
 ## Repeating individual checks
 
+For a read-only navigation check, pass one picture and the expected number of supported files in its folder. For example, after a test build, run this in PowerShell.
+
+~~~powershell
+.\.build\integration.exe browse "$PWD\.build\fixtures\standard\Photo3.jpg" 6
+~~~
+
+The off-screen viewer opens the chosen file and traverses the whole folder in both directions. It checks image data, the current filename, the position and the Previous and Next buttons. It prints counts without logging filenames. This mode expects every picture to be readable. It never copies or deletes them.
+
+The standard tests also generate a folder with a Unicode name whose full path exceeds 260 characters. They check long directory searches, plain and extended paths, relative components, short aliases when available, arrow keys, animated images and copying the full file path to a private clipboard.
+
 After a full build, use **.\.build\formats.exe --cameras** or **.\.build\integration.exe cameras**. Without the optional camera files, use **.\.build\formats.exe**. Run **.\.build\integration.exe clipboard** for copy behavior. The browser uses the generated **.build/fixtures/formats** directory. If modifying the registry, keep the fixture generator, reference files and camera manifest in sync.
 
 ## Regenerating the four binary references

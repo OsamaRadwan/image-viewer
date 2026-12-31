@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "animations.hpp"
+#include "long_paths.hpp"
 #include <shellapi.h>
 #include <wincodec.h>
 #include <wrl/client.h>
@@ -190,6 +191,12 @@ int testClipboard(App& app,const wstring& root) {
     {
         Clipboard clip(100,160,L"");
         EXPECT(clip.at(0,0)==0xff0000ff && clip.at(99,0)==0xffff0000 && clip.at(0,159)==0xffffffff);
+    }
+    load((deepFolder+L"Frame10.png").c_str());
+    copy();
+    {
+        Clipboard clip(160,100,root+deepFolder+L"Frame10.png");
+        clip.checkBitmap();
     }
     load(L"alpha.png");
     app.command(background);
